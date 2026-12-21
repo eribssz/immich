@@ -11,6 +11,7 @@ import 'package:immich_mobile/domain/models/config/app_config.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
+import 'package:immich_mobile/fork/account_registry.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
@@ -139,7 +140,7 @@ class _BottomPanelState extends State<_BottomPanel> {
     }
 
     try {
-      await deleteSqliteDatabase(name: 'immich');
+      await deleteSqliteDatabase(name: AccountRegistry.I.activeDbName);
     } catch (_) {
       return;
     }

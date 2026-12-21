@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart' hide Store;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/fork/account_registry.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/server_info/server_disk_info.model.dart';
 import 'package:immich_mobile/pages/common/settings.page.dart';
@@ -133,7 +134,7 @@ class ImmichAppBarDialog extends HookConsumerWidget {
                     }
 
                     ref.read(websocketProvider.notifier).disconnect();
-                    if (!context.mounted) {
+                    if (await AccountRegistry.I.afterSignOut() || !context.mounted) {
                       return;
                     }
 

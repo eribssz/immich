@@ -14,6 +14,7 @@ import 'package:immich_mobile/data/store/passkey.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/fork/account_switcher.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/models/auth/login_response.model.dart';
@@ -626,6 +627,7 @@ class LoginForm extends HookConsumerWidget {
                   // Note: This used to have an AnimatedSwitcher, but was removed
                   // because of https://github.com/flutter/flutter/issues/120874
                   Form(key: loginFormKey, child: serverSelectionOrLogin),
+                  const ForkSavedAccountsOnLogin(),
                 ],
               ),
             ),

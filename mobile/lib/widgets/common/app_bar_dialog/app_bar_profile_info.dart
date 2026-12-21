@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/fork/account_switcher.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/backup/backup_server.provider.dart';
@@ -75,7 +76,8 @@ class AppBarProfileInfoBox extends HookConsumerWidget {
       );
     }
 
-    return ListTile(
+    // Immich Fork: fold-out account list under the profile card
+    return ForkAccountFold(child: ListTile(
       minLeadingWidth: 50,
       leading: GestureDetector(
         onTap: pickUserProfileImage,
@@ -109,6 +111,6 @@ class AppBarProfileInfoBox extends HookConsumerWidget {
         authState.userEmail,
         style: context.textTheme.bodySmall?.copyWith(color: context.colorScheme.onSurfaceSecondary),
       ),
-    );
+    ));
   }
 }
