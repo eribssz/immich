@@ -137,9 +137,9 @@ jobs:
         working-directory: ./mobile
         env:
           KEY_JKS: ${{ secrets.KEY_JKS }}
-          ALIAS: ${{ secrets.ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ALIAS: immichfork
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           TAG: ${{ steps.check.outputs.tag }}
           REV: ${{ steps.check.outputs.rev }}
         run: |
