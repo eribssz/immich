@@ -25,7 +25,7 @@ class ForkAccount {
 
   String get label => (name != null && name!.isNotEmpty) ? name! : (email ?? '');
 
-  /// Server host for display, e.g. hp.tail0557f5.ts.net
+  /// Server host for display, e.g. photos.example.com
   String get serverLabel {
     final url = serverUrl;
     if (url == null || url.isEmpty) {
