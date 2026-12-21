@@ -7,7 +7,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/fork/account_registry.dart';
 import 'package:immich_mobile/fork/admin_shortcut.dart';
-import 'package:immich_mobile/fork/backup_row.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/server_info/server_disk_info.model.dart';
 import 'package:immich_mobile/pages/common/settings.page.dart';
@@ -314,7 +313,6 @@ class ImmichAppBarDialog extends HookConsumerWidget {
                 if (isReadonlyModeEnabled) buildReadonlyMessage(),
                 buildAppLogButton(),
                 buildFreeUpSpaceButton(),
-                const ForkBackupButton(),
                 buildSettingButton(),
                 const ForkAdminButton(),
                 buildSignOutButton(),
