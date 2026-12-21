@@ -1,5 +1,5 @@
 // Immich Fork: "Administration" row in the profile panel, for admins only.
-// Opens the server's web admin pages in the browser.
+// Opens the web admin pages of the server address in use (local or remote).
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
@@ -14,7 +14,8 @@ class ForkAdminButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isAdmin = ref.watch(currentUserProvider.select((u) => u?.isAdmin ?? false));
-    final serverUrl = Store.tryGet(StoreKey.serverUrl);
+    // The address the app is using right now (follows automatic URL switching)
+    final serverUrl = Store.tryGet(StoreKey.serverEndpoint) ?? Store.tryGet(StoreKey.serverUrl);
     if (!isAdmin || serverUrl == null || serverUrl.isEmpty) {
       return const SizedBox.shrink();
     }
