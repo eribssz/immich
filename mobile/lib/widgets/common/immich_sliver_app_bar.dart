@@ -75,7 +75,8 @@ class ImmichSliverAppBar extends ConsumerWidget {
                 icon: Icon(isCasting ? Icons.cast_connected_rounded : Icons.cast_rounded),
               ),
             ...?actions,
-            if (showUploadButton && !isReadonlyModeEnabled) const _BackupIndicator(),
+            // Immich Fork: backup status moved onto the profile picture
+            // if (showUploadButton && !isReadonlyModeEnabled) const _BackupIndicator(),
             const _ProfileIndicator(),
             const SizedBox(width: 8),
           ],
@@ -93,8 +94,8 @@ class _ImmichLogoWithText extends StatelessWidget {
     opacity: IconTheme.of(context).opacity ?? 1,
     duration: kThemeChangeDuration,
     child: SvgPicture.asset(
-      context.isDarkTheme ? 'assets/immich-logo-inline-dark.svg' : 'assets/immich-logo-inline-light.svg',
-      height: 40,
+      'assets/immich-logo.svg', // Immich Fork: logo without the word
+      height: 30,
     ),
   );
 }
@@ -109,6 +110,20 @@ class _ProfileIndicator extends ConsumerWidget {
     final serverInfoState = ref.watch(serverInfoProvider);
 
     const widgetSize = 32.0;
+
+    // Immich Fork: backup status badge on the profile picture
+    final backupEnabled = ref.watch(appConfigProvider.select((c) => c.backup.enabled));
+    final backupHasError = ref.watch(backupProvider.select((state) => state.error != BackupError.none));
+    final isUploading = ref.watch(backupProvider.select((state) => state.uploadItems.isNotEmpty));
+    final backupBadge = ref.watch(readonlyModeProvider)
+        ? null
+        : const _BackupIndicator()._getBackupBadgeIcon(
+            context,
+            backupEnabled: backupEnabled,
+            hasError: backupHasError,
+            isUploading: isUploading,
+          );
+    final showBackupBadge = backupBadge != null && serverInfoState.versionStatus != VersionStatus.error;
 
     // TODO: remove this when update Flutter version newer than 3.35.7
     final isIpad = defaultTargetPlatform == TargetPlatform.iOS && !context.isMobile;
@@ -138,7 +153,7 @@ class _ProfileIndicator extends ConsumerWidget {
       onLongPress: () => toggleReadonlyMode(),
       // Immich Fork: green dot for app or server updates
       icon: ForkUpdateDot(child: Badge(
-        label: _BadgeLabel(
+        label: showBackupBadge ? backupBadge : _BadgeLabel(
           Icon(
             Icons.info,
             color: serverInfoState.versionStatus == VersionStatus.error
@@ -150,7 +165,7 @@ class _ProfileIndicator extends ConsumerWidget {
         ),
         backgroundColor: Colors.transparent,
         alignment: Alignment.bottomRight,
-        isLabelVisible: versionWarningPresent,
+        isLabelVisible: versionWarningPresent || showBackupBadge,
         offset: const Offset(-2, -12),
         child: user == null
             ? const Icon(Icons.face_outlined, size: widgetSize)
