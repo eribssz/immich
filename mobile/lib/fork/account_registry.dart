@@ -177,6 +177,7 @@ class AccountRegistry {
       return false;
     }
     accounts.remove(current);
+    (await avatarFile(current.id)).delete().ignore();
     activeId = next.id;
     needsCookieRestore = true;
     await _save();
@@ -216,6 +217,12 @@ class AccountRegistry {
     } catch (error, stack) {
       _log.warning('Could not delete the database of a removed account', error, stack);
     }
+  }
+
+  /// Saved copy of an account's profile picture.
+  Future<File> avatarFile(String accountId) async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File(p.join(dir.path, 'fork_avatar_$accountId.img'));
   }
 
   static Future<void> restartApp() => _channel.invokeMethod<void>('restart');

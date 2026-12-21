@@ -175,7 +175,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       isAdmin: user.isAdmin,
     );
 
-    await forkSaveAccountProfile(user);
+    await forkSaveAccountProfile(user, _apiService);
     return true;
   }
 

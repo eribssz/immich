@@ -1,5 +1,7 @@
 // Immich Fork: the fold-out account list under the profile card, and the
 // saved-account shortcuts on the login screen.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
@@ -12,13 +14,28 @@ class _AccountAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final letter = account.label.isEmpty ? '?' : account.label.characters.first.toUpperCase();
-    return CircleAvatar(
+    final fallback = CircleAvatar(
       radius: 17,
       backgroundColor: context.colorScheme.secondaryContainer,
       child: Text(
         letter,
         style: TextStyle(color: context.colorScheme.onSecondaryContainer, fontWeight: FontWeight.w600),
       ),
+    );
+    return FutureBuilder<File>(
+      future: AccountRegistry.I.avatarFile(account.id),
+      builder: (context, snapshot) {
+        final file = snapshot.data;
+        if (file == null || !file.existsSync()) {
+          return fallback;
+        }
+        return CircleAvatar(
+          radius: 17,
+          backgroundColor: context.colorScheme.secondaryContainer,
+          backgroundImage: FileImage(file),
+          onBackgroundImageError: (_, _) {},
+        );
+      },
     );
   }
 }

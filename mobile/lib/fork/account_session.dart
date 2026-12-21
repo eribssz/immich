@@ -1,5 +1,7 @@
 // Immich Fork: keeps the shared cookie store and the account list in step
 // with the active account.
+import 'dart:async';
+
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
@@ -32,7 +34,7 @@ Future<void> forkRestoreAccountCookies() async {
 }
 
 /// Remember who is logged in to the active account, for the switcher list.
-Future<void> forkSaveAccountProfile(UserDto user) async {
+Future<void> forkSaveAccountProfile(UserDto user, ApiService api) async {
   if (!AccountRegistry.isLoaded) {
     return;
   }
@@ -45,5 +47,26 @@ Future<void> forkSaveAccountProfile(UserDto user) async {
     );
   } catch (error, stack) {
     _log.warning('Could not save the account profile', error, stack);
+  }
+  unawaited(_saveAvatar(user, api));
+}
+
+/// Keep a copy of the profile picture, so the switcher can show it while
+/// another account is active.
+Future<void> _saveAvatar(UserDto user, ApiService api) async {
+  try {
+    final file = await AccountRegistry.I.avatarFile(AccountRegistry.I.activeId);
+    if (!user.hasProfileImage) {
+      if (file.existsSync()) {
+        file.deleteSync();
+      }
+      return;
+    }
+    final response = await api.usersApi.getProfileImageWithHttpInfo(user.id);
+    if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+      await file.writeAsBytes(response.bodyBytes, flush: true);
+    }
+  } catch (error, stack) {
+    _log.warning('Could not save the profile picture', error, stack);
   }
 }
