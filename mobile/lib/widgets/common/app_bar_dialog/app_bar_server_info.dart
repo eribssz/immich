@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart' hide Store;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/fork/fork_update.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/server_info/server_info.model.dart';
 import 'package:immich_mobile/providers/locale_provider.dart';
@@ -67,6 +68,7 @@ class AppBarServerInfo extends HookConsumerWidget {
                   : null,
             ),
           ],
+          const ForkUpdateRow(),
         ],
       ),
     );

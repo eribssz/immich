@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/fork/fork_update.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/server_info/server_info.model.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
@@ -135,7 +136,8 @@ class _ProfileIndicator extends ConsumerWidget {
         builder: (ctx) => const ImmichAppBarDialog(),
       ),
       onLongPress: () => toggleReadonlyMode(),
-      icon: Badge(
+      // Immich Fork: green dot for app or server updates
+      icon: ForkUpdateDot(child: Badge(
         label: _BadgeLabel(
           Icon(
             Icons.info,
@@ -165,7 +167,7 @@ class _ProfileIndicator extends ConsumerWidget {
                   ),
                 ),
               ),
-      ),
+      )),
     );
   }
 }
