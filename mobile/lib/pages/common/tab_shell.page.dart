@@ -7,6 +7,7 @@ import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/events.model.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/fork/pill_nav_bar.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
@@ -87,6 +88,7 @@ class _TabShellPageState extends ConsumerState<TabShellPage> {
           onPopInvokedWithResult: (didPop, _) => !didPop ? tabsRouter.setActiveIndex(0) : null,
           child: Scaffold(
             resizeToAvoidBottomInset: false,
+            extendBody: !isScreenLandscape, // Immich Fork: floating bottom bar
             body: isScreenLandscape
                 ? Row(
                     children: [
@@ -173,10 +175,11 @@ class _BottomNavigationBarState extends ConsumerState<_BottomNavigationBar> {
       return const SizedBox.shrink();
     }
 
-    return NavigationBar(
-      selectedIndex: widget.tabsRouter.activeIndex,
-      onDestinationSelected: (index) => _onNavigationSelected(widget.tabsRouter, index, ref),
-      destinations: widget.destinations,
+    // Immich Fork: floating pill bar
+    return ForkPillNavBar(
+      activeIndex: widget.tabsRouter.activeIndex,
+      onSelected: (index) => _onNavigationSelected(widget.tabsRouter, index, ref),
+      readonly: ref.watch(readonlyModeProvider),
     );
   }
 }
