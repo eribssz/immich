@@ -146,9 +146,9 @@ jobs:
           printf "%s" "$KEY_JKS" | base64 -d > android/key.jks
           name=$(grep -m1 '^version:' pubspec.yaml | sed -E 's/version: *([^+]+)\+.*/\1/')
           code=$(grep -m1 '^version:' pubspec.yaml | sed -E 's/.*\+([0-9]+).*/\1/')
-          flutter build apk --release --build-name="$name" --build-number=$((code * 100 + REV)) --dart-define=FORK_TAG="$TAG"
+          flutter build apk --release --split-per-abi --target-platform android-arm64 --build-name="$name" --build-number=$((code * 100 + REV)) --dart-define=FORK_TAG="$TAG"
           mkdir -p ../out
-          cp build/app/outputs/flutter-apk/app-release.apk "../out/Immich-${TAG}.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "../out/Immich-${TAG}.apk"
           rm -f android/key.jks
           ls -la ../out
 
@@ -170,3 +170,21 @@ jobs:
           curl -sS "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${TG_CHAT}" \
             --data-urlencode "text=Immich Fork ${{ steps.check.outputs.tag }} is ready: ${{ steps.publish.outputs.url }}" > /dev/null
+
+  # GitHub turns off scheduled workflows after 60 days without commits.
+  keepalive:
+    if: github.repository == 'eribssz/immich' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Commit once a month so the daily check keeps running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $((40 * 86400)) ]; then
+            date -u +%F > .fork-keepalive
+            git config user.name "fork-bot"; git config user.email "fork-bot@users.noreply.github.com"
+            git add .fork-keepalive && git commit -m "fork: keep the daily check alive"
+            git push origin HEAD:${GITHUB_REF_NAME}
+          fi
