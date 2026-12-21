@@ -1,0 +1,172 @@
+# Immich Fork: daily check for a new Immich release. When there is one, put
+# the fork's changes on top of it, build a signed APK, publish it as a GitHub
+# release and send the download link to Telegram. Nothing is pushed back:
+# when the changes no longer apply cleanly, Telegram says "rebase needed".
+name: Fork release
+
+on:
+  schedule:
+    - cron: '0 9 * * *' # 06:00 São Paulo
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Build a new revision even if this Immich version was already released
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'eribssz/immich'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - name: Turn off Immich's own workflows in this fork
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/workflows?per_page=100" \
+            --jq '.workflows[] | select(.state == "active") | select(.path | test("/fork-") | not) | .id' |
+          while read -r id; do gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${id}/disable"; done
+
+      - name: Find the newest Immich release
+        id: check
+        run: |
+          latest=$(gh api repos/immich-app/immich/releases/latest --jq .tag_name)
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          existing=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq "[.[] | select(.tag_name | startswith(\"fork-${latest}\"))] | length")
+          echo "existing=$existing" >> "$GITHUB_OUTPUT"
+          if [ "$existing" = "0" ]; then
+            echo "tag=fork-${latest}" >> "$GITHUB_OUTPUT"; echo "rev=1" >> "$GITHUB_OUTPUT"; echo "build=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.rebuild }}" = "true" ]; then
+            rev=$((existing + 1))
+            echo "tag=fork-${latest}-r${rev}" >> "$GITHUB_OUTPUT"; echo "rev=$rev" >> "$GITHUB_OUTPUT"; echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Already released for $latest"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.build == 'true'
+        with:
+          fetch-depth: 100
+          persist-credentials: false
+
+      - name: Put the fork's changes on the new release
+        if: steps.check.outputs.build == 'true'
+        id: rebase
+        env:
+          LATEST: ${{ steps.check.outputs.latest }}
+        run: |
+          base=$(cat .fork-base)
+          git config user.name "fork-bot"; git config user.email "fork-bot@users.noreply.github.com"
+          if [ "$base" != "$LATEST" ]; then
+            git remote add upstream https://github.com/immich-app/immich.git
+            git fetch --no-tags --depth=1 upstream "refs/tags/${LATEST}:refs/tags/${LATEST}"
+            git fetch --no-tags --depth=1 upstream "refs/tags/${base}:refs/tags/${base}" || true
+            if ! git rebase --onto "$LATEST" "$base" HEAD; then
+              git rebase --abort || true
+              echo "conflict=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "$LATEST" > .fork-base
+          fi
+          echo "conflict=false" >> "$GITHUB_OUTPUT"
+
+      - name: Tell Telegram a rebase is needed
+        if: steps.check.outputs.build == 'true' && steps.rebase.outputs.conflict == 'true'
+        run: |
+          curl -sS "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT}" \
+            --data-urlencode "text=Immich Fork: Immich ${{ steps.check.outputs.latest }} is out, but the fork's changes don't apply cleanly. Rebase needed. ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > /dev/null
+          exit 1
+
+      - name: Restore Rust cache
+        if: steps.rebase.outputs.conflict == 'false'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.rustup/toolchains
+            ~/.rustup/update-hashes
+            ~/.cargo/bin
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: fork-rust-${{ runner.os }}-${{ hashFiles('native/crates/native_core_ffi/rust-toolchain.toml', 'native/Cargo.lock') }}
+          restore-keys: fork-rust-${{ runner.os }}-
+
+      - name: Restore Gradle cache
+        if: steps.rebase.outputs.conflict == 'false'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: fork-gradle-${{ runner.os }}-${{ steps.check.outputs.latest }}
+          restore-keys: fork-gradle-${{ runner.os }}-
+
+      - name: Setup Mise
+        if: steps.rebase.outputs.conflict == 'false'
+        uses: immich-app/devtools/actions/use-mise@e92a4508ccceb1df90266909c3d6a11346af1ca3 # use-mise-action-v3.2.5
+        with:
+          github_token: ${{ github.token }}
+          working_directory: ./mobile
+
+      - name: Setup Android SDK
+        if: steps.rebase.outputs.conflict == 'false'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install dependencies and generate code
+        if: steps.rebase.outputs.conflict == 'false'
+        run: |
+          mise //mobile:install:ci
+          mise //mobile:codegen
+
+      - name: Build the signed APK
+        if: steps.rebase.outputs.conflict == 'false'
+        working-directory: ./mobile
+        env:
+          KEY_JKS: ${{ secrets.KEY_JKS }}
+          ALIAS: ${{ secrets.ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          TAG: ${{ steps.check.outputs.tag }}
+          REV: ${{ steps.check.outputs.rev }}
+        run: |
+          printf "%s" "$KEY_JKS" | base64 -d > android/key.jks
+          name=$(grep -m1 '^version:' pubspec.yaml | sed -E 's/version: *([^+]+)\+.*/\1/')
+          code=$(grep -m1 '^version:' pubspec.yaml | sed -E 's/.*\+([0-9]+).*/\1/')
+          flutter build apk --release --build-name="$name" --build-number=$((code * 100 + REV)) --dart-define=FORK_TAG="$TAG"
+          mkdir -p ../out
+          cp build/app/outputs/flutter-apk/app-release.apk "../out/Immich-${TAG}.apk"
+          rm -f android/key.jks
+          ls -la ../out
+
+      - name: Publish the release
+        if: steps.rebase.outputs.conflict == 'false'
+        id: publish
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          LATEST: ${{ steps.check.outputs.latest }}
+        run: |
+          gh release create "$TAG" "out/Immich-${TAG}.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Immich Fork ${TAG#fork-}" \
+            --notes "Immich ${LATEST} with the fork's changes (accounts, file path, update button). Install over the previous Immich Fork."
+          echo "url=${{ github.server_url }}/${GITHUB_REPOSITORY}/releases/download/${TAG}/Immich-${TAG}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Send the download link to Telegram
+        if: steps.rebase.outputs.conflict == 'false'
+        run: |
+          curl -sS "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT}" \
+            --data-urlencode "text=Immich Fork ${{ steps.check.outputs.tag }} is ready: ${{ steps.publish.outputs.url }}" > /dev/null
