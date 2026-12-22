@@ -135,6 +135,11 @@ class _ForkAccountFoldState extends State<ForkAccountFold> {
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // The open account's lock, right below it, then the other accounts.
+                    if (AccountRegistry.isLoaded && AccountRegistry.I.active.isLoggedIn) ...[
+                      const _LockRow(),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                    ],
                     for (final account in others)
                       _AccountTile(account: account, onTap: () => _switchTo(context, account)),
                     ListTile(
@@ -150,7 +155,6 @@ class _ForkAccountFoldState extends State<ForkAccountFold> {
                       ),
                       onTap: () => _switchWithProgress(context, AccountRegistry.I.addAccount),
                     ),
-                    if (AccountRegistry.isLoaded && AccountRegistry.I.active.isLoggedIn) const _LockRow(),
                   ],
                 ),
         ),

@@ -48,7 +48,7 @@ class AppBarServerInfo extends HookConsumerWidget {
           if (showVersionWarning) ...[const ServerUpdateNotification(), divider],
           _ServerInfoItem(
             label: context.t.server_info_box_app_version,
-            text: "${appInfo.value["version"]} build.${appInfo.value["buildNumber"]}",
+            text: forkVersionText("${appInfo.value["version"]} build.${appInfo.value["buildNumber"]}"), // Immich Fork
           ),
           divider,
           _ServerInfoItem(

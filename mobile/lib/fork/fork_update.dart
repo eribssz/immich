@@ -13,6 +13,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Release tag this build came from, e.g. fork-v4.1.0. Set by the build workflow.
 const kForkTag = String.fromEnvironment('FORK_TAG');
+
+/// App Version text: the fork build (e.g. "Fork 4.0.1-r6"), or Immich's own
+/// text in a build without a fork tag.
+String forkVersionText(String fallback) => kForkTag.isEmpty ? fallback : 'Fork ${kForkTag.replaceFirst('fork-v', '')}';
 const kForkRepo = 'eribssz/immich';
 const _green = Color(0xFF3DBE6B);
 
