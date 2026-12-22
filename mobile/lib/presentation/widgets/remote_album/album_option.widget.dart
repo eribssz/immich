@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/fork/grid_groups.dart'; // Immich Fork
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/action_buttons/base_action_button.widget.dart';
 
@@ -87,6 +88,8 @@ class RemoteAlbumOption extends StatelessWidget {
         ),
       );
     }
+
+    menuChildren.add(const ForkGroupsMenuItem()); // Immich Fork
 
     if (onCreateSharedLink != null) {
       menuChildren.add(

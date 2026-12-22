@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/widgets.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
+import 'package:immich_mobile/fork/grid_segment.dart'; // Immich Fork
 
 // Segments are the time groups buckets in the timeline view.
 // Each segment contains a header and a list of asset rows.
@@ -89,7 +90,10 @@ abstract class Segment {
 }
 
 extension SegmentListExtension on List<Segment> {
-  bool equals(List<Segment> other) => length == other.length && lastOrNull?.endOffset == other.lastOrNull?.endOffset;
+  bool equals(List<Segment> other) =>
+      length == other.length &&
+      lastOrNull?.endOffset == other.lastOrNull?.endOffset &&
+      forkSameRows(this, other); // Immich Fork
 
   Segment? findByIndex(int index) => firstWhereOrNull((s) => s.containsIndex(index));
 

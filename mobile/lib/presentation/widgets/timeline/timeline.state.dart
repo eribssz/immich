@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
+import 'package:immich_mobile/fork/grid_source.dart'; // Immich Fork
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/fixed/segment_builder.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
@@ -80,6 +81,19 @@ final timelineSegmentProvider = StreamProvider.autoDispose<List<Segment>>((ref) 
   final groupBy = groupByArg ?? ref.watch(appConfigProvider.select((config) => config.timeline.groupAssetsBy));
 
   final timelineService = ref.watch(timelineServiceProvider);
+  // Immich Fork: whole photos and the grid without date headers
+  final fork = forkSegments(
+    ref,
+    timelineService,
+    width: maxWidth,
+    spacing: spacing,
+    columnCount: columnCount,
+    groupBy: groupBy,
+  );
+  if (fork != null) {
+    yield* fork;
+    return;
+  }
   yield* timelineService.watchBuckets().map((buckets) {
     return FixedSegmentBuilder(
       buckets: buckets,

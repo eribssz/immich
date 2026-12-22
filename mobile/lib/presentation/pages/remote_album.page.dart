@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/fork/grid_source.dart'; // Immich Fork
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/album/pending_uploads_banner.widget.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/remote_album_bottom_sheet.widget.dart';
@@ -14,7 +15,9 @@ import 'package:immich_mobile/presentation/widgets/remote_album/album_option.wid
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/db.provider.dart'; // Immich Fork
 import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/settings.provider.dart'; // Immich Fork
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
@@ -212,6 +215,12 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
       overrides: [
         timelineServiceProvider.overrideWith((ref) {
           final timelineService = ref.watch(timelineFactoryProvider).remoteAlbum(albumId: _album.id);
+          // Immich Fork
+          final groupBy = ref.read(appConfigProvider).timeline.groupAssetsBy;
+          timelineService.useForkGrid(
+            ForkGridKind.album,
+            () => forkAlbumRatios(ref.read(driftProvider), _album.id, groupBy),
+          );
           ref.onDispose(timelineService.dispose);
           return timelineService;
         }),

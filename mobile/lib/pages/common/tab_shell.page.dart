@@ -7,6 +7,7 @@ import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/events.model.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/fork/bar_hides_on_scroll.dart';
 import 'package:immich_mobile/fork/pill_nav_bar.dart';
 import 'package:immich_mobile/fork/albums_scroll_to_top.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
@@ -98,7 +99,7 @@ class _TabShellPageState extends ConsumerState<TabShellPage> {
                       Expanded(child: child),
                     ],
                   )
-                : child,
+                : ForkBarScrollListener(child: child), // Immich Fork
             bottomNavigationBar: _BottomNavigationBar(tabsRouter: tabsRouter, destinations: navigationDestinations),
           ),
         );
@@ -182,10 +183,13 @@ class _BottomNavigationBarState extends ConsumerState<_BottomNavigationBar> {
     }
 
     // Immich Fork: floating pill bar
-    return ForkPillNavBar(
+    return ForkSlidingBar(
       activeIndex: widget.tabsRouter.activeIndex,
-      onSelected: (index) => _onNavigationSelected(widget.tabsRouter, index, ref),
-      readonly: ref.watch(readonlyModeProvider),
+      child: ForkPillNavBar(
+        activeIndex: widget.tabsRouter.activeIndex,
+        onSelected: (index) => _onNavigationSelected(widget.tabsRouter, index, ref),
+        readonly: ref.watch(readonlyModeProvider),
+      ),
     );
   }
 }
