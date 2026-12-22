@@ -21,15 +21,18 @@ class ForkRelease {
   final String apkUrl;
   const ForkRelease(this.tag, this.apkUrl);
 
-  /// fork-v4.1.0-r2 -> 4.1.0-r2
-  String get label => tag.replaceFirst('fork-v', '');
+  /// fork-v4.1.0-r2 -> Fork 4.1.0-r2
+  String get label => 'Fork ${tag.replaceFirst('fork-v', '')}';
 }
 
 /// The newest fork release when it differs from this build, otherwise null.
+DateTime? _lastCheck;
+
 final forkUpdateProvider = FutureProvider<ForkRelease?>((ref) async {
   if (kForkTag.isEmpty) {
     return null;
   }
+  _lastCheck = DateTime.now();
   try {
     final response = await http
         .get(
@@ -99,12 +102,40 @@ class ForkUpdateRow extends ConsumerWidget {
 }
 
 /// Green dot on the avatar while an app or server update is waiting.
-class ForkUpdateDot extends ConsumerWidget {
+/// Also checks again when the app comes back to the front, at most once an hour.
+class ForkUpdateDot extends ConsumerStatefulWidget {
   final Widget child;
   const ForkUpdateDot({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ForkUpdateDot> createState() => _ForkUpdateDotState();
+}
+
+class _ForkUpdateDotState extends ConsumerState<ForkUpdateDot> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _recheck);
+  }
+
+  void _recheck() {
+    final last = _lastCheck;
+    if (last == null || DateTime.now().difference(last) >= const Duration(hours: 1)) {
+      ref.invalidate(forkUpdateProvider);
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final child = widget.child;
     final appUpdate = ref.watch(forkUpdateProvider).valueOrNull != null;
     final serverUpdate = ref.watch(serverInfoProvider.select((s) => s.versionStatus == VersionStatus.serverOutOfDate));
     if (!appUpdate && !serverUpdate) {
