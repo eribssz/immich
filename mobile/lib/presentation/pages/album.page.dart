@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/fork/bottom_bar_space.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_selector.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
@@ -56,6 +57,7 @@ class _AlbumsPageState extends ConsumerState<AlbumsPage> {
             unawaited(context.router.push(RemoteAlbumRoute(album: album)));
           },
         ),
+        const ForkBottomBarSpace(), // Immich Fork
       ],
     );
 

@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart' hide Store;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/fork/bottom_bar_space.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
@@ -716,6 +717,7 @@ class SearchPage extends HookConsumerWidget {
             const _SearchSuggestions()
           else
             _SearchResultGrid(onScrollEnd: () => loadMoreSearchResults()),
+          const ForkBottomBarSpace(), // Immich Fork
         ],
       ),
     );

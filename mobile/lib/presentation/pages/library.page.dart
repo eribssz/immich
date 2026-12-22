@@ -1,6 +1,7 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/fork/bottom_bar_space.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/extensions/asyncvalue_extensions.dart';
@@ -34,6 +35,7 @@ class LibraryPage extends StatelessWidget {
           _ActionButtonGrid(),
           _CollectionCards(),
           _QuickAccessButtonList(),
+          ForkBottomBarSpace(), // Immich Fork
         ],
       ),
     );
