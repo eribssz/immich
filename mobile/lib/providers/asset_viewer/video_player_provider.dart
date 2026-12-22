@@ -52,6 +52,8 @@ class VideoPlayerNotifier extends StateNotifier<VideoPlayerState> {
     super.dispose();
   }
 
+  NativeVideoPlayerController? get forkController => _controller; // Immich Fork
+
   void attachController(NativeVideoPlayerController controller) {
     _controller = controller;
   }

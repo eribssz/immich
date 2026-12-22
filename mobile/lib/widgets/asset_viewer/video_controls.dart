@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/colors.dart';
 import 'package:immich_mobile/extensions/duration_extensions.dart';
+import 'package:immich_mobile/fork/video_speed.dart'; // Immich Fork
 import 'package:immich_mobile/models/cast/cast_manager_state.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/video_player_provider.dart';
@@ -123,6 +124,7 @@ class _VideoControlsState extends ConsumerState<VideoControls> {
                 onPressed: () => _toggle(isCasting),
               ),
               const Spacer(),
+              if (!isCasting) ForkSpeedChip(controller: notifier.forkController, onInteract: _hideTimer.reset), // Immich Fork
               IgnorePointer(
                 child: Text(
                   "${position.format()} / ${duration.format()}",
@@ -137,6 +139,7 @@ class _VideoControlsState extends ConsumerState<VideoControls> {
               const SizedBox(width: 12),
             ],
           ),
+          if (!isCasting) ForkSpeedSlider(controller: notifier.forkController, onInteract: _hideTimer.reset), // Immich Fork
           Slider(
             value: min(position.inMicroseconds.toDouble(), duration.inMicroseconds.toDouble()),
             min: 0,

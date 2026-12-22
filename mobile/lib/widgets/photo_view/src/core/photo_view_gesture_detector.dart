@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
+import 'package:immich_mobile/fork/video_double_tap.dart'; // Immich Fork
 import 'package:immich_mobile/widgets/photo_view/src/core/photo_view_hit_corners.dart';
 
 /// Credit to [eduribas](https://github.com/eduribas/photo_view/commit/508d9b77dafbcf88045b4a7fee737eed4064ea2c)
@@ -83,7 +84,9 @@ class PhotoViewGestureDetector extends StatelessWidget {
     gestures[DoubleTapGestureRecognizer] = GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
       () => DoubleTapGestureRecognizer(debugOwner: this),
       (DoubleTapGestureRecognizer instance) {
-        instance.onDoubleTap = onDoubleTap;
+        final forkTap = onDoubleTap == null ? null : forkDoubleTapHook(context); // Immich Fork
+        instance.onDoubleTap = forkTap == null ? onDoubleTap : () => forkTap.run(onDoubleTap!); // Immich Fork
+        instance.onDoubleTapDown = forkTap?.onDown; // Immich Fork
       },
     );
 

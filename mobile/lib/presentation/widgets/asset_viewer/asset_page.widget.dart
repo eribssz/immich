@@ -11,6 +11,7 @@ import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/scroll_extensions.dart';
+import 'package:immich_mobile/fork/video_double_tap.dart'; // Immich Fork
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_details.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_stack.provider.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_stack.widget.dart';
@@ -399,7 +400,7 @@ class _AssetPageState extends ConsumerState<AssetPage> {
       );
     }
 
-    return PhotoView.customChild(
+    final forkVideo = PhotoView.customChild( // Immich Fork: was `return`
       key: Key(asset.heroTag),
       childSize: asset.width != null && asset.height != null
           ? Size(asset.width!.toDouble(), asset.height!.toDouble())
@@ -428,6 +429,8 @@ class _AssetPageState extends ConsumerState<AssetPage> {
         image: Image(image: imageProvider, fit: BoxFit.contain, alignment: Alignment.center),
       ),
     );
+    // Immich Fork: double tap seeks on videos (not on motion photos)
+    return asset.isVideo ? ForkVideoDoubleTap(assetId: asset.id, isZoomed: () => _isZoomed, child: forkVideo) : forkVideo;
   }
 
   @override
