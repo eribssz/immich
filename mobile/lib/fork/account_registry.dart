@@ -19,7 +19,18 @@ class ForkAccount {
   String? email;
   String? serverUrl;
 
-  ForkAccount({required this.id, required this.dbName, this.userId, this.name, this.email, this.serverUrl});
+  /// Ask for the phone's fingerprint or screen lock before showing this account.
+  bool locked;
+
+  ForkAccount({
+    required this.id,
+    required this.dbName,
+    this.userId,
+    this.name,
+    this.email,
+    this.serverUrl,
+    this.locked = false,
+  });
 
   bool get isLoggedIn => email != null && email!.isNotEmpty;
 
@@ -42,6 +53,7 @@ class ForkAccount {
     'name': name,
     'email': email,
     'serverUrl': serverUrl,
+    'locked': locked,
   };
 
   factory ForkAccount.fromJson(Map<String, dynamic> json) => ForkAccount(
@@ -51,6 +63,7 @@ class ForkAccount {
     name: json['name'] as String?,
     email: json['email'] as String?,
     serverUrl: json['serverUrl'] as String?,
+    locked: json['locked'] == true,
   );
 }
 
@@ -74,7 +87,11 @@ class AccountRegistry {
   /// previous account's login and must be reset before any request.
   bool needsCookieRestore;
 
-  AccountRegistry._(this._file, this.accounts, this.activeId, this.needsCookieRestore);
+  /// True right after switching to a locked account that was just unlocked,
+  /// so the app doesn't ask again when it restarts on it.
+  bool skipLockOnce;
+
+  AccountRegistry._(this._file, this.accounts, this.activeId, this.needsCookieRestore, {this.skipLockOnce = false});
 
   static Future<AccountRegistry> load() async {
     if (_instance != null) {
@@ -91,7 +108,13 @@ class AccountRegistry {
             .toList();
         final activeId = json['activeId'] as String;
         if (accounts.any((a) => a.id == activeId)) {
-          registry = AccountRegistry._(file, accounts, activeId, json['needsCookieRestore'] == true);
+          registry = AccountRegistry._(
+            file,
+            accounts,
+            activeId,
+            json['needsCookieRestore'] == true,
+            skipLockOnce: json['skipLockOnce'] == true,
+          );
         }
       }
     } catch (error, stack) {
@@ -112,6 +135,7 @@ class AccountRegistry {
     final json = {
       'activeId': activeId,
       'needsCookieRestore': needsCookieRestore,
+      'skipLockOnce': skipLockOnce,
       'accounts': accounts.map((a) => a.toJson()).toList(),
     };
     await _file.writeAsString(jsonEncode(json), flush: true);
@@ -139,14 +163,31 @@ class AccountRegistry {
     await _save();
   }
 
+  /// Turn the lock of the active account on or off.
+  Future<void> setActiveLocked(bool locked) async {
+    active.locked = locked;
+    await _save();
+  }
+
+  /// Read and clear [skipLockOnce].
+  Future<bool> consumeSkipLock() async {
+    if (!skipLockOnce) {
+      return false;
+    }
+    skipLockOnce = false;
+    await _save();
+    return true;
+  }
+
   /// Switch to a saved account and restart the app on it.
-  Future<void> switchTo(String id) async {
+  Future<void> switchTo(String id, {bool unlocked = false}) async {
     if (id == activeId || !accounts.any((a) => a.id == id)) {
       return;
     }
     _removeEmptyAccounts();
     activeId = id;
     needsCookieRestore = true;
+    skipLockOnce = unlocked;
     await _save();
     await restartApp();
   }
@@ -226,4 +267,7 @@ class AccountRegistry {
   }
 
   static Future<void> restartApp() => _channel.invokeMethod<void>('restart');
+
+  static Future<void> setRecentsHidden(bool hidden) =>
+      _channel.invokeMethod<void>('setRecentsHidden', hidden).catchError((Object _) {});
 }

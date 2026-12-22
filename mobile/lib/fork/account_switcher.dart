@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/fork/account_lock.dart';
 import 'package:immich_mobile/fork/account_registry.dart';
 
 class _AccountAvatar extends StatelessWidget {
@@ -54,7 +55,17 @@ class _AccountTile extends StatelessWidget {
         padding: const EdgeInsets.only(left: 5),
         child: _AccountAvatar(account: account),
       ),
-      title: Text(account.label, style: context.textTheme.titleSmall),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(account.label, style: context.textTheme.titleSmall, overflow: TextOverflow.ellipsis),
+          ),
+          if (account.locked) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.lock_rounded, size: 14, color: context.colorScheme.onSurfaceSecondary),
+          ],
+        ],
+      ),
       subtitle: Text(
         account.serverLabel,
         style: context.textTheme.bodySmall?.copyWith(color: context.colorScheme.onSurfaceSecondary),
@@ -62,6 +73,14 @@ class _AccountTile extends StatelessWidget {
       onTap: onTap,
     );
   }
+}
+
+/// Switch to a saved account, asking first if it is locked.
+Future<void> _switchTo(BuildContext context, ForkAccount account) async {
+  if (!await forkUnlockBeforeSwitch(account) || !context.mounted) {
+    return;
+  }
+  await _switchWithProgress(context, () => AccountRegistry.I.switchTo(account.id, unlocked: account.locked));
 }
 
 Future<void> _switchWithProgress(BuildContext context, Future<void> Function() action) async {
@@ -117,10 +136,7 @@ class _ForkAccountFoldState extends State<ForkAccountFold> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final account in others)
-                      _AccountTile(
-                        account: account,
-                        onTap: () => _switchWithProgress(context, () => AccountRegistry.I.switchTo(account.id)),
-                      ),
+                      _AccountTile(account: account, onTap: () => _switchTo(context, account)),
                     ListTile(
                       dense: true,
                       minLeadingWidth: 50,
@@ -134,6 +150,7 @@ class _ForkAccountFoldState extends State<ForkAccountFold> {
                       ),
                       onTap: () => _switchWithProgress(context, AccountRegistry.I.addAccount),
                     ),
+                    if (AccountRegistry.isLoaded && AccountRegistry.I.active.isLoggedIn) const _LockRow(),
                   ],
                 ),
         ),
@@ -162,13 +179,53 @@ class ForkSavedAccountsOnLogin extends StatelessWidget {
             textAlign: TextAlign.center,
             style: context.textTheme.labelMedium?.copyWith(color: context.colorScheme.onSurfaceSecondary),
           ),
-          for (final account in others)
-            _AccountTile(
-              account: account,
-              onTap: () => _switchWithProgress(context, () => AccountRegistry.I.switchTo(account.id)),
-            ),
+          for (final account in others) _AccountTile(account: account, onTap: () => _switchTo(context, account)),
         ],
       ),
+    );
+  }
+}
+
+/// "Lock this account" switch for the account that is open now.
+class _LockRow extends StatefulWidget {
+  const _LockRow();
+
+  @override
+  State<_LockRow> createState() => _LockRowState();
+}
+
+class _LockRowState extends State<_LockRow> {
+  bool _busy = false;
+
+  Future<void> _toggle(bool value) async {
+    if (_busy) {
+      return;
+    }
+    setState(() => _busy = true);
+    final error = await forkSetActiveLock(value);
+    if (!mounted) {
+      return;
+    }
+    setState(() => _busy = false);
+    if (error != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = AccountRegistry.I.active.locked;
+    return SwitchListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.only(left: 26, right: 16),
+      secondary: Icon(locked ? Icons.lock_rounded : Icons.lock_open_rounded, color: context.primaryColor),
+      title: Text('Lock this account', style: context.textTheme.titleSmall),
+      subtitle: Text(
+        'Ask for fingerprint or screen lock',
+        style: context.textTheme.bodySmall?.copyWith(color: context.colorScheme.onSurfaceSecondary),
+      ),
+      value: locked,
+      onChanged: _busy ? null : _toggle,
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/providers/asset_viewer/video_player_provider.dart';
 import 'package:immich_mobile/providers/cast.provider.dart';
+import 'package:native_video_player/native_video_player.dart';
 
 /// Immich Fork: double tap on a video seeks 10 s back (left half) or forward
 /// (right half). When the video is zoomed in, or while casting, double tap
@@ -18,7 +19,13 @@ ForkDoubleTapHook? forkDoubleTapHook(BuildContext context) =>
 abstract class ForkDoubleTapHook {
   void onDown(TapDownDetails details);
   void run(VoidCallback original);
+  void onLongStart(LongPressStartDetails details);
+  void onLongEnd(LongPressEndDetails details);
+  void onLongCancel();
 }
+
+/// Holding anywhere on a playing video plays it at this speed until released.
+const double _kForkHoldSpeed = 2.0;
 
 class ForkVideoDoubleTap extends ConsumerStatefulWidget {
   final String assetId;
@@ -37,15 +44,54 @@ class _ForkVideoDoubleTapState extends ConsumerState<ForkVideoDoubleTap> impleme
   int _seconds = 0;
   bool _visible = false;
   Timer? _hideTimer;
+  NativeVideoPlayerController? _holdController;
+  double _speedBeforeHold = 1;
 
   @override
   void dispose() {
     _hideTimer?.cancel();
+    final controller = _holdController;
+    _holdController = null;
+    if (controller != null) {
+      unawaited(controller.setPlaybackSpeed(_speedBeforeHold));
+    }
     super.dispose();
   }
 
   @override
   void onDown(TapDownDetails details) => _down = details.globalPosition;
+
+  @override
+  void onLongStart(LongPressStartDetails details) {
+    if (ref.read(castProvider).isCasting) {
+      return;
+    }
+    final provider = videoPlayerProvider(widget.assetId);
+    final controller = ref.read(provider.notifier).forkController;
+    if (controller == null || ref.read(provider).status != VideoPlaybackStatus.playing) {
+      return;
+    }
+    _speedBeforeHold = controller.onPlaybackSpeedChanged.value;
+    unawaited(controller.setPlaybackSpeed(_kForkHoldSpeed));
+    setState(() => _holdController = controller);
+  }
+
+  @override
+  void onLongEnd(LongPressEndDetails details) => _endHold();
+
+  @override
+  void onLongCancel() => _endHold();
+
+  void _endHold() {
+    final controller = _holdController;
+    if (controller == null) {
+      return;
+    }
+    unawaited(controller.setPlaybackSpeed(_speedBeforeHold));
+    if (mounted) {
+      setState(() => _holdController = null);
+    }
+  }
 
   @override
   void run(VoidCallback original) {
@@ -117,6 +163,34 @@ class _ForkVideoDoubleTapState extends ConsumerState<ForkVideoDoubleTap> impleme
       children: [
         widget.child,
         IgnorePointer(child: Row(children: [_bubble(-1), _bubble(1)])),
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 72,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: Center(
+              child: AnimatedOpacity(
+                opacity: _holdController != null ? 1 : 0,
+                duration: const Duration(milliseconds: 150),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '2x',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                      ),
+                      SizedBox(width: 4),
+                      Icon(Icons.fast_forward_rounded, color: Colors.white, size: 18),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

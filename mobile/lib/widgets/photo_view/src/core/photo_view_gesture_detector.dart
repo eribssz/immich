@@ -56,6 +56,7 @@ class PhotoViewGestureDetector extends StatelessWidget {
     final touchSlopFactor = scope?.touchSlopFactor ?? 2;
 
     final Map<Type, GestureRecognizerFactory> gestures = <Type, GestureRecognizerFactory>{};
+    final forkTap = onDoubleTap == null ? null : forkDoubleTapHook(context); // Immich Fork
 
     if (onTapDown != null || onTapUp != null) {
       gestures[TapGestureRecognizer] = GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
@@ -84,7 +85,6 @@ class PhotoViewGestureDetector extends StatelessWidget {
     gestures[DoubleTapGestureRecognizer] = GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
       () => DoubleTapGestureRecognizer(debugOwner: this),
       (DoubleTapGestureRecognizer instance) {
-        final forkTap = onDoubleTap == null ? null : forkDoubleTapHook(context); // Immich Fork
         instance.onDoubleTap = forkTap == null ? onDoubleTap : () => forkTap.run(onDoubleTap!); // Immich Fork
         instance.onDoubleTapDown = forkTap?.onDown; // Immich Fork
       },
@@ -110,7 +110,9 @@ class PhotoViewGestureDetector extends StatelessWidget {
     gestures[LongPressGestureRecognizer] = GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
       () => LongPressGestureRecognizer(debugOwner: this),
       (LongPressGestureRecognizer instance) {
-        instance.onLongPressStart = onLongPressStart;
+        instance.onLongPressStart = onLongPressStart ?? forkTap?.onLongStart; // Immich Fork
+        instance.onLongPressEnd = onLongPressStart == null ? forkTap?.onLongEnd : null; // Immich Fork
+        instance.onLongPressCancel = onLongPressStart == null ? forkTap?.onLongCancel : null; // Immich Fork
       },
     );
 

@@ -44,6 +44,10 @@ class MainActivity : FlutterFragmentActivity() {
           if (intent != null) startActivity(intent)
           Runtime.getRuntime().exit(0)
         }, 300)
+      } else if (call.method == "setRecentsHidden") {
+        // Immich Fork: hide a locked account's photos in the recent apps screen
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(call.arguments != true)
+        result.success(null)
       } else {
         result.notImplemented()
       }
