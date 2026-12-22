@@ -8,6 +8,7 @@ import 'package:immich_mobile/domain/models/events.model.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/fork/pill_nav_bar.dart';
+import 'package:immich_mobile/fork/albums_scroll_to_top.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
@@ -123,6 +124,11 @@ void _onNavigationSelected(TabsRouter router, int index, WidgetRef ref) {
   // On Search page tapped
   if (router.activeIndex == kSearchTabIndex && index == kSearchTabIndex) {
     ref.read(searchInputFocusProvider).requestFocus();
+  }
+
+  // Immich Fork: Albums tab tapped again -> scroll to top
+  if (router.activeIndex == kAlbumTabIndex && index == kAlbumTabIndex) {
+    forkAlbumsScrollToTop.value++;
   }
 
   // Album page

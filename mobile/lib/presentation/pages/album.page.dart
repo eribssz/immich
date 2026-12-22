@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/fork/albums_scroll_to_top.dart';
 import 'package:immich_mobile/fork/bottom_bar_space.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_selector.widget.dart';
@@ -20,6 +21,13 @@ class AlbumsPage extends ConsumerStatefulWidget {
 
 class _AlbumsPageState extends ConsumerState<AlbumsPage> {
   final ScrollController _scrollController = ScrollController();
+  void _forkScrollToTop() => forkScrollToTop(_scrollController); // Immich Fork
+
+  @override
+  void initState() {
+    super.initState();
+    forkAlbumsScrollToTop.addListener(_forkScrollToTop); // Immich Fork
+  }
 
   Future<void> onRefresh() async {
     await ref.read(remoteAlbumProvider.notifier).refresh();
@@ -27,6 +35,7 @@ class _AlbumsPageState extends ConsumerState<AlbumsPage> {
 
   @override
   void dispose() {
+    forkAlbumsScrollToTop.removeListener(_forkScrollToTop); // Immich Fork
     _scrollController.dispose();
     super.dispose();
   }
