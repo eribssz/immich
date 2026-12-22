@@ -1,0 +1,57 @@
+# Immich Fork: on every push to `fork`, try putting the fork's changes on top
+# of the newest Immich release, the same way fork-release.yml does. A conflict
+# (like a file rewritten with other line endings) then fails here right away,
+# instead of at the next release build. Nothing is built or pushed.
+name: Fork rebase check
+
+on:
+  push:
+    branches: [fork]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rebase:
+    if: github.repository == 'eribssz/immich'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+          persist-credentials: false
+
+      - name: Put the fork's changes on the newest Immich release
+        run: |
+          base=$(cat .fork-base)
+          latest=$(gh api repos/immich-app/immich/releases/latest --jq .tag_name)
+          echo "Fork base: $base, newest Immich release: $latest"
+          if [ "$base" = "$latest" ]; then
+            echo "The fork already sits on $latest: nothing to rebase." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "fork-bot"; git config user.email "fork-bot@users.noreply.github.com"
+          git remote add upstream https://github.com/immich-app/immich.git
+          git fetch --no-tags --depth=1 upstream "refs/tags/${latest}:refs/tags/${latest}"
+          git fetch --no-tags --depth=1 upstream "refs/tags/${base}:refs/tags/${base}" || true
+          if git rebase --onto "$latest" "$base" HEAD; then
+            echo "The fork's changes apply cleanly on $latest." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "### Rebase on $latest fails"
+            echo "Stopped at: $(git log -1 --format='%h %s' REBASE_HEAD 2>/dev/null || echo unknown)"
+            echo
+            echo "Files in conflict:"
+            git diff --name-only --diff-filter=U | sed 's/^/- /'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          git rebase --abort || true
+          exit 1
