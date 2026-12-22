@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/fork/grid_rows.dart'; // Immich Fork
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_viewer.page.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail_tile.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/fixed/row.dart';
@@ -89,12 +90,35 @@ class FixedSegment extends Segment {
   }
 }
 
+// Immich Fork: a row for the fork's segments, with the photos in their real shapes
+Widget forkSegmentRow({
+  required ForkRow row,
+  required double width,
+  required double spacing,
+  required bool wholePhotos,
+}) => _FixedSegmentRow(
+  assetIndex: row.firstAsset,
+  assetCount: row.count,
+  tileHeight: row.height,
+  spacing: spacing,
+  columnCount: 1000, // keeps Immich's own row layouts off
+  forkWidths: wholePhotos
+      ? (assets) => forkTileWidths(
+          [for (final asset in assets) forkRatio(asset.width, asset.height)],
+          row,
+          width: width,
+          spacing: spacing,
+        )
+      : null,
+);
+
 class _FixedSegmentRow extends ConsumerWidget {
   final int assetIndex;
   final int assetCount;
   final double tileHeight;
   final double spacing;
   final int columnCount;
+  final List<double> Function(List<BaseAsset>)? forkWidths; // Immich Fork
 
   const _FixedSegmentRow({
     required this.assetIndex,
@@ -102,6 +126,7 @@ class _FixedSegmentRow extends ConsumerWidget {
     required this.tileHeight,
     required this.spacing,
     required this.columnCount,
+    this.forkWidths, // Immich Fork
   });
 
   @override
@@ -136,6 +161,9 @@ class _FixedSegmentRow extends ConsumerWidget {
   }
 
   Widget _buildPlaceholder(BuildContext context) {
+    if (forkWidths != null) {
+      return SizedBox(height: tileHeight); // Immich Fork: the shapes load with the photos
+    }
     return SegmentBuilder.buildPlaceholder(context, assetCount, size: Size.square(tileHeight), spacing: spacing);
   }
 
@@ -145,7 +173,7 @@ class _FixedSegmentRow extends ConsumerWidget {
     TimelineService timelineService,
     bool isDynamicLayout,
   ) {
-    final widths = List.filled(assets.length, tileHeight);
+    final widths = forkWidths?.call(assets) ?? List.filled(assets.length, tileHeight); // Immich Fork
 
     if (isDynamicLayout) {
       final aspectRatios = assets.map((e) => (e.width ?? 1) / (e.height ?? 1)).toList();

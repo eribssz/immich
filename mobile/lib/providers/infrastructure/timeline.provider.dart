@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/fork/grid_source.dart'; // Immich Fork
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
@@ -14,6 +15,8 @@ final timelineServiceProvider = Provider<TimelineService>(
   (ref) {
     final timelineUsers = ref.watch(timelineUsersProvider).valueOrNull ?? [];
     final timelineService = ref.watch(timelineFactoryProvider).main(timelineUsers);
+    // Immich Fork
+    timelineService.useForkGrid(ForkGridKind.photos, () => forkMainRatios(ref.read(driftProvider), timelineUsers));
     ref.onDispose(timelineService.dispose);
     return timelineService;
   },

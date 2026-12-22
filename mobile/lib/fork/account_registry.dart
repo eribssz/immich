@@ -22,6 +22,10 @@ class ForkAccount {
   /// Ask for the phone's fingerprint or screen lock before showing this account.
   bool locked;
 
+  /// Group by date in Photos and in albums.
+  bool groupPhotos;
+  bool groupAlbums;
+
   ForkAccount({
     required this.id,
     required this.dbName,
@@ -30,6 +34,8 @@ class ForkAccount {
     this.email,
     this.serverUrl,
     this.locked = false,
+    this.groupPhotos = true,
+    this.groupAlbums = true,
   });
 
   bool get isLoggedIn => email != null && email!.isNotEmpty;
@@ -54,6 +60,8 @@ class ForkAccount {
     'email': email,
     'serverUrl': serverUrl,
     'locked': locked,
+    'groupPhotos': groupPhotos,
+    'groupAlbums': groupAlbums,
   };
 
   factory ForkAccount.fromJson(Map<String, dynamic> json) => ForkAccount(
@@ -64,6 +72,8 @@ class ForkAccount {
     email: json['email'] as String?,
     serverUrl: json['serverUrl'] as String?,
     locked: json['locked'] == true,
+    groupPhotos: json['groupPhotos'] != false,
+    groupAlbums: json['groupAlbums'] != false,
   );
 }
 
@@ -166,6 +176,14 @@ class AccountRegistry {
   /// Turn the lock of the active account on or off.
   Future<void> setActiveLocked(bool locked) async {
     active.locked = locked;
+    await _save();
+  }
+
+  /// Remember if Photos or albums are grouped by date; null leaves one as it is.
+  Future<void> setActiveGroups({bool? photos, bool? albums}) async {
+    active
+      ..groupPhotos = photos ?? active.groupPhotos
+      ..groupAlbums = albums ?? active.groupAlbums;
     await _save();
   }
 

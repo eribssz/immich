@@ -11,6 +11,11 @@ import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/asyncvalue_extensions.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/fork/day_pill.dart'; // Immich Fork
+import 'package:immich_mobile/fork/grid_groups.dart'; // Immich Fork
+import 'package:immich_mobile/fork/grid_position.dart'; // Immich Fork
+import 'package:immich_mobile/fork/grid_segment.dart'; // Immich Fork
+import 'package:immich_mobile/fork/grid_source.dart'; // Immich Fork
 import 'package:immich_mobile/presentation/widgets/action_buttons/download_status_floating_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/general_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
@@ -145,6 +150,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
   StreamSubscription? _eventSubscription;
 
   int? _restoreAssetIndex;
+  final _forkPosition = ForkGridPosition(); // Immich Fork
 
   final Debouncer _fastScrollDebouncer = Debouncer(interval: const Duration(milliseconds: 100));
 
@@ -156,6 +162,20 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     _eventSubscription = EventStream.shared.listen(_onEvent);
 
     ref.listenManual(multiSelectProvider.select((s) => s.isEnabled), _onMultiSelectionToggled);
+
+    // Immich Fork: stay at the same photos when date groups go on or off
+    final forkKind = ref.read(timelineServiceProvider).forkGrid?.kind;
+    if (forkKind != null) {
+      ref.listenManual(
+        forkGroupsProvider(forkKind),
+        (_, _) => _forkPosition.remember(
+          _scrollController,
+          ref.read(timelineSegmentProvider).valueOrNull,
+          _segmentedListKey.currentContext?.findRenderObject() as RenderSliver?,
+          ref.read(timelineArgsProvider).columnCount,
+        ),
+      );
+    }
   }
 
   @override
@@ -209,6 +229,20 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
   }
 
   void _restoreAssetPosition(_) {
+    // Immich Fork
+    final forkSegments = ref.read(timelineSegmentProvider).valueOrNull;
+    final forkOffset = forkSegments == null
+        ? null
+        : _forkPosition.take(forkSegments, ref.read(timelineArgsProvider).columnCount);
+    if (forkOffset != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _scrollController.jumpTo(forkOffset.clamp(0.0, _scrollController.position.maxScrollExtent));
+        }
+      });
+      return;
+    }
+
     if (_restoreAssetIndex == null) {
       return;
     }
@@ -238,7 +272,9 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     final assetIndexInSegment = assetIndex - targetSegment.firstAssetIndex;
     final columnCount = ref.read(timelineArgsProvider).columnCount;
     final rowIndexInSegment = (assetIndexInSegment / columnCount).floor();
-    final targetRowIndex = targetSegment.firstIndex + 1 + rowIndexInSegment;
+    final targetRowIndex =
+        forkChildOfAsset(targetSegment, assetIndex) ?? // Immich Fork
+        targetSegment.firstIndex + 1 + rowIndexInSegment;
     return (
       top: targetSegment.indexToLayoutOffset(targetRowIndex),
       bottom: targetSegment.indexToLayoutOffset(targetRowIndex + 1) - targetSegment.spacing,
@@ -302,7 +338,10 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     int? targetAssetIndex;
     if (segment != null) {
       final rowIndex = segment.getMinChildIndexForScrollOffset(currentOffset);
-      if (rowIndex > segment.firstIndex) {
+      final forkAsset = forkFirstAssetOfChild(segment, rowIndex); // Immich Fork
+      if (forkAsset != null) {
+        targetAssetIndex = forkAsset;
+      } else if (rowIndex > segment.firstIndex) {
         final rowIndexInSegment = rowIndex - (segment.firstIndex + 1);
         final assetsPerRow = ref.read(timelineArgsProvider).columnCount;
         final assetIndexInSegment = rowIndexInSegment * assetsPerRow;
@@ -499,7 +538,8 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                         children: [
                           NotificationListener<ScrollNotification>(
                             onNotification: _onScrollVelocityNotification,
-                            child: timeline,
+                            // Immich Fork: the day while scrolling
+                            child: ForkDayPill(segments: segments, listKey: _segmentedListKey, child: timeline),
                           ),
                           if (isBottomWidgetVisible)
                             Positioned(
