@@ -49,20 +49,19 @@ class ForkRow {
 }
 
 /// Rows of whole photos for the photos from [start] up to [end].
-/// [ratios] holds the shape of every photo of the timeline.
+/// [ratios] holds the shape of every photo of the timeline, [target] the row height to aim for.
 List<ForkRow> forkWholeRows(
   List<double> ratios, {
   required int start,
   required int end,
   required double width,
   required double spacing,
-  required int columnCount,
+  required double target,
 }) {
   final n = end - start;
   if (n <= 0 || width <= 0) {
     return const [];
   }
-  final target = width * (columnCount >= 3 ? 0.364 : 0.57);
   final tallest = target * 1.45;
   final lowest = target * 0.55;
 

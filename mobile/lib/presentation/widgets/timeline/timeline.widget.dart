@@ -16,6 +16,7 @@ import 'package:immich_mobile/fork/grid_groups.dart'; // Immich Fork
 import 'package:immich_mobile/fork/grid_position.dart'; // Immich Fork
 import 'package:immich_mobile/fork/grid_segment.dart'; // Immich Fork
 import 'package:immich_mobile/fork/grid_source.dart'; // Immich Fork
+import 'package:immich_mobile/fork/grid_zoom.dart'; // Immich Fork
 import 'package:immich_mobile/presentation/widgets/action_buttons/download_status_floating_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/general_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
@@ -81,7 +82,7 @@ class Timeline extends ConsumerWidget {
               TimelineArgs(
                 maxWidth: constraints.maxWidth,
                 maxHeight: constraints.maxHeight,
-                columnCount: columnCount,
+                columnCount: forkColumns(columnCount, constraints.maxWidth), // Immich Fork
                 showStorageIndicator: showStorageIndicator,
                 withStack: withStack,
                 groupBy: groupBy,

@@ -16,8 +16,14 @@ List<double> _ratios(int count, [int seed = 1]) {
   return List.generate(count, (_) => shapes[random.nextInt(shapes.length)]);
 }
 
-List<ForkRow> _rows(List<double> ratios, [int columns = 3]) =>
-    forkWholeRows(ratios, start: 0, end: ratios.length, width: _width, spacing: _spacing, columnCount: columns);
+List<ForkRow> _rows(List<double> ratios, [int columns = 3]) => forkWholeRows(
+  ratios,
+  start: 0,
+  end: ratios.length,
+  width: _width,
+  spacing: _spacing,
+  target: _width * (columns >= 3 ? 0.364 : 0.57),
+);
 
 double _used(List<double> ratios, ForkRow row) {
   final shapes = ratios.sublist(row.firstAsset, row.firstAsset + row.count);
@@ -97,6 +103,7 @@ void main() {
           width: _width,
           spacing: _spacing,
           columnCount: 3,
+          rowTarget: _width * 0.364,
           groupBy: GroupAssetsBy.day,
           grouped: grouped,
           withToggleRow: true,
@@ -144,6 +151,7 @@ void main() {
           width: _width,
           spacing: _spacing,
           columnCount: 3,
+          rowTarget: _width * 0.364,
           groupBy: GroupAssetsBy.day,
           grouped: grouped,
           withToggleRow: true,

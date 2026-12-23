@@ -64,12 +64,14 @@ void main() {
     GroupAssetsBy groupBy = GroupAssetsBy.day,
     bool withScrubber = false,
     bool failRatios = false,
+    Size size = const Size(1206, 2622),
+    double pixelRatio = 3,
   }) async {
     final context = await PresentationContext.create();
     addTearDown(context.dispose);
     when(() => context.service.asset.service.watchAsset(any())).thenAnswer((_) => const Stream.empty());
-    tester.view.devicePixelRatio = 3.0;
-    tester.view.physicalSize = const Size(1206, 2622);
+    tester.view.devicePixelRatio = pixelRatio;
+    tester.view.physicalSize = size;
     tester.view.padding = const FakeViewPadding(top: 90, bottom: 72);
     addTearDown(tester.view.reset);
     forkBarHidden.value = false;
@@ -175,6 +177,53 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a tablet fits more photos per row, a phone held sideways does not', (tester) async {
+    const sideways = Size(2560, 1600);
+    const upright = Size(1600, 2560);
+    // Level, screen, whole photos or squares, photos per row or row height
+    for (final (level, size, whole, expected) in [
+      (2, sideways, true, 2560 / 2.125 * 0.364),
+      (3, sideways, true, 230.0),
+      (4, sideways, false, 6.0),
+      (5, sideways, false, 8.0),
+      (6, sideways, false, 10.0),
+      (2, upright, true, 1600 / 2.125 * 0.364),
+      (3, upright, true, 1600 / 2.125 * 0.305),
+      (4, upright, false, 4.0),
+      (5, upright, false, 5.0),
+      (6, upright, false, 6.0),
+    ]) {
+      await pumpPage(tester, columns: level, size: size, pixelRatio: 2.125);
+      position(tester).jumpTo(1500);
+      await tester.pumpAndSettle();
+      final width = size.width / 2.125;
+      final shown = tiles(tester);
+      expect(shown, isNotEmpty);
+      if (whole) {
+        for (final MapEntry(key: index, value: rect) in shown.entries) {
+          expect(rect.width / rect.height, closeTo(forkRatio(assets[index].width, assets[index].height), 0.02));
+        }
+        final rows = {for (final rect in shown.values) rect.top: rect.height}.values.toList();
+        final average = rows.fold<double>(0, (sum, h) => sum + h) / rows.length;
+        expect(average, inInclusiveRange(expected * 0.7, expected * 1.35), reason: 'level $level on $size');
+      } else {
+        for (final rect in shown.values) {
+          expect(rect.width, closeTo((width - 2 * (expected - 1)) / expected, 0.01), reason: 'level $level on $size');
+          expect(rect.height, closeTo(rect.width, 0.01));
+        }
+      }
+      // The place is found again at every level
+      EventStream.shared.emit(ViewerClosedEvent(assets[300]));
+      await tester.pumpAndSettle();
+      expect(tiles(tester), contains(300));
+      await tester.pumpWidget(const SizedBox());
+    }
+    await pumpPage(tester, columns: 5, size: const Size(2622, 1206));
+    position(tester).jumpTo(600);
+    await tester.pumpAndSettle();
+    expect(tiles(tester).values.first.width, closeTo((874 - 8) / 5, 0.01));
+  });
 
   testWidgets('squares stay at 4 per row, in other grids, and if the shapes cannot be read', (tester) async {
     for (final (columns, kind, fail) in [
