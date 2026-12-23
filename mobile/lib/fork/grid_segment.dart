@@ -142,12 +142,13 @@ List<Segment> forkBuildSegments(
   required double width,
   required double spacing,
   required int columnCount,
+  required double? rowTarget,
   required GroupAssetsBy groupBy,
   required bool grouped,
   required bool withToggleRow,
 }) {
-  List<ForkRow> rowsOf(int start, int end) => ratios != null
-      ? forkWholeRows(ratios, start: start, end: end, width: width, spacing: spacing, columnCount: columnCount)
+  List<ForkRow> rowsOf(int start, int end) => ratios != null && rowTarget != null
+      ? forkWholeRows(ratios, start: start, end: end, width: width, spacing: spacing, target: rowTarget)
       : forkSquareRows(start: start, end: end, width: width, spacing: spacing, columnCount: columnCount);
 
   final segments = <Segment>[];
@@ -188,7 +189,7 @@ List<Segment> forkBuildSegments(
         rows: rows,
         tops: tops,
         width: width,
-        wholePhotos: ratios != null,
+        wholePhotos: ratios != null && rowTarget != null,
         isToggleRow: isToggleRow,
       ),
     );

@@ -12,7 +12,9 @@ import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/fork/grid_groups.dart';
 import 'package:immich_mobile/fork/grid_rows.dart';
 import 'package:immich_mobile/fork/grid_segment.dart';
+import 'package:immich_mobile/fork/grid_zoom.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
+import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:logging/logging.dart';
 import 'package:stream_transform/stream_transform.dart';
 
@@ -45,7 +47,9 @@ Stream<List<Segment>>? forkSegments(
     return null;
   }
   final grouped = ref.watch(forkGroupsProvider(grid.kind));
-  final whole = columnCount <= kForkWholePhotosMaxColumns;
+  final level = ref.watch(appConfigProvider.select((config) => config.timeline.tilesPerRow));
+  final rowTarget = forkRowTarget(level, width);
+  final whole = rowTarget != null;
   if (grouped && !whole) {
     return null;
   }
@@ -75,6 +79,7 @@ Stream<List<Segment>>? forkSegments(
       width: width,
       spacing: spacing,
       columnCount: columnCount,
+      rowTarget: rowTarget,
       groupBy: groupBy,
       grouped: grouped,
       withToggleRow: grid.kind == ForkGridKind.photos,
