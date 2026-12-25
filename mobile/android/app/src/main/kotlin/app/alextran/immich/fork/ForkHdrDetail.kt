@@ -13,6 +13,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.ParcelFileDescriptor
 import android.system.Os
+import android.system.OsConstants
 import androidx.annotation.RequiresApi
 import androidx.exifinterface.media.ExifInterface
 import java.nio.ByteBuffer
@@ -65,6 +66,8 @@ internal class ForkHdrSource(file: ParcelFileDescriptor) : AutoCloseable {
       val fd = Os.memfd_create("fork-hdr", 0)
       val file = try {
         while (photo.hasRemaining()) Os.write(fd, photo)
+        // The EXIF reader starts where the file was left.
+        Os.lseek(fd, 0, OsConstants.SEEK_SET)
         ParcelFileDescriptor.dup(fd)
       } finally {
         Os.close(fd)

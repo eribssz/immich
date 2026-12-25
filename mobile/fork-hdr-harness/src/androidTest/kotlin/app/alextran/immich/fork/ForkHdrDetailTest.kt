@@ -24,6 +24,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 
 @RunWith(AndroidJUnit4::class)
 class ForkHdrDetailTest {
@@ -53,6 +54,13 @@ class ForkHdrDetailTest {
       }
     }
     return sum / (3.0 * a.width * a.height)
+  }
+
+  /** Android versions round the HDR data of an odd sized photo up or down, so allow for one pixel. */
+  private fun sameSize(a: Bitmap, b: Bitmap): Double {
+    assertTrue("${a.width}x${a.height} for ${b.width}x${b.height}", abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1)
+    val (width, height) = min(a.width, b.width) to min(a.height, b.height)
+    return difference(Bitmap.createBitmap(a, 0, 0, width, height), Bitmap.createBitmap(b, 0, 0, width, height))
   }
 
   private fun png(name: String) = BitmapFactory.decodeFile(File(dir, "photos/$name.png").path)
@@ -118,7 +126,7 @@ class ForkHdrDetailTest {
         val gain = detail.bitmap.gainmap ?: error("$name $i lost its HDR data")
         assertTrue("$name $i: brightness range", gain.ratioMax[0] > 4)
         val gainDifference =
-          difference(gain.gainmapContents.copy(Bitmap.Config.ARGB_8888, false), png("$name-$i-gain"))
+          sameSize(gain.gainmapContents.copy(Bitmap.Config.ARGB_8888, false), png("$name-$i-gain"))
         say("$name $region /$sample decoded in $time, difference $sharp (reduced photo: $soft), HDR data $gainDifference")
         assertTrue("$name $i: shows the right pixels ($sharp)", sharp < 3)
         assertTrue("$name $i: sharper than the reduced photo ($sharp, $soft)", sample > 1 || sharp * 3 < soft)
@@ -126,6 +134,19 @@ class ForkHdrDetailTest {
         detail.bitmap.recycle()
       }
     }
+  }
+
+  /** Whether this Android reads HDR data at all, with a photo it wrote itself. */
+  @Test
+  fun androidsOwnPhoto() {
+    val photo = Bitmap.createBitmap(1024, 768, Bitmap.Config.ARGB_8888)
+    photo.gainmap = android.graphics.Gainmap(Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888))
+    val file = java.io.ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    val text = String(file, Charsets.ISO_8859_1)
+    Regex("<x:xmpmeta.*?</x:xmpmeta>", RegexOption.DOT_MATCHES_ALL).findAll(text).forEach { say(it.value.replace("\n", " ")) }
+    val decoded = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(file)))
+    say("own photo: ${file.size} bytes, HDR ${decoded.hasGainmap()}")
+    assertTrue(decoded.hasGainmap())
   }
 
   @Test
