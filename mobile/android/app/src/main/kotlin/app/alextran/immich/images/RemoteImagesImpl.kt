@@ -238,7 +238,7 @@ class RemoteImagesImpl(context: Context) : RemoteImageApi {
   }
 }
 
-private object ImageFetcherManager {
+internal object ImageFetcherManager { // Immich Fork: was private, also used by ForkHdr.kt
   private lateinit var cacheDir: File
   private lateinit var fetcher: ImageFetcher
   private var initialized = false

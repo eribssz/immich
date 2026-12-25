@@ -32,6 +32,9 @@
 
     <profileable android:shell="true" />
 
+    <!-- Immich Fork: faster way to mix native views with Flutter (Android 14+, Vulkan), for the HDR photo -->
+    <meta-data android:name="io.flutter.embedding.android.EnableHcpp" android:value="true" />
+
     <service
       android:name="androidx.work.impl.foreground.SystemForegroundService"
       android:directBootAware="false"
