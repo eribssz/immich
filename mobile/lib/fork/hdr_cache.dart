@@ -22,8 +22,17 @@ class ForkHdrPhoto {
   /// Null when the photo can't be shown in HDR.
   final Size? size;
 
-  const ForkHdrPhoto(this.id, this.size);
+  /// The size of the original, when [size] is less than that and the rest can be loaded in parts.
+  final Size? fullSize;
+
+  /// Where the photo comes from, as ForkHdr.kt takes it.
+  final Map<String, String?> source;
+
+  const ForkHdrPhoto(this.id, this.size, {this.fullSize, this.source = const {}});
 }
+
+/// The switch in Settings. Off = the viewer works as in the official app.
+bool get forkHdrEnabled => SettingsRepository.instance.appConfig.image.hdr;
 
 class _Entry {
   final int id;
@@ -64,13 +73,10 @@ class ForkHdrCache {
       return entry.photo = ForkHdrPhoto(entry.id, null);
     }
 
+    final source = {'localId': localId, 'url': url};
     Map<String, Object?>? result;
     try {
-      result = await kForkHdrChannel.invokeMapMethod<String, Object?>('load', {
-        'id': entry.id,
-        'localId': localId,
-        'url': url,
-      });
+      result = await kForkHdrChannel.invokeMapMethod<String, Object?>('load', {'id': entry.id, ...source});
     } on PlatformException catch (e) {
       result = {'error': e.message};
     }
@@ -78,10 +84,18 @@ class ForkHdrCache {
       _log.warning('Could not load the HDR version: $error');
     }
 
-    final width = result?['width'] as int?;
-    final height = result?['height'] as int?;
-    final size = width == null || height == null ? null : Size(width.toDouble(), height.toDouble());
-    return entry.photo = ForkHdrPhoto(entry.id, size);
+    Size? size(String width, String height) => switch ((result?[width], result?[height])) {
+      (final int width, final int height) => Size(width.toDouble(), height.toDouble()),
+      _ => null,
+    };
+    final full = size('fullWidth', 'fullHeight');
+    return entry.photo = ForkHdrPhoto(
+      entry.id,
+      size('width', 'height'),
+      // "Load original image" off means the preview is enough, also for a photo on the phone.
+      fullSize: full != null && SettingsRepository.instance.appConfig.image.loadOriginal ? full : null,
+      source: source,
+    );
   }
 
   /// The same file the viewer ends up showing, so "Load original image" decides here too.
