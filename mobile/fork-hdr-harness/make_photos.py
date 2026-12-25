@@ -67,14 +67,16 @@ for name, w, h, orientation in [("mp50-1", 8160, 6120, 1), ("mp50-6", 8160, 6120
         left = int((W - rw) * fx) // g * g; top = int((H - rh) * fy) // g * g
         right = W if fx == 1 else left + rw; bottom = H if fy == 1 else top + rh
         crop = upright.crop((left, top, right, bottom))
-        if sample > 1: crop = crop.resize((crop.width // sample, crop.height // sample), Image.BOX)
+        if sample > 1: crop = crop.crop((0, 0, crop.width // sample * sample, crop.height // sample * sample)).resize((crop.width // sample, crop.height // sample), Image.BOX)
         crop.convert("RGB").save(out / f"{name}-{i}.png", compress_level=1)
         # Where that is in the stored photo, found by turning a mask of it back.
         s = {1: lambda l, t, r, b: (l, t, r, b), 3: lambda l, t, r, b: (W - r, H - b, W - l, H - t), 6: lambda l, t, r, b: (t, W - r, b, W - l),
              8: lambda l, t, r, b: (H - b, l, H - t, r), 5: lambda l, t, r, b: (t, l, b, r)}[orientation](left, top, right, bottom)
+        # The app widens it to a grid.
+        s = (s[0] // g * g, s[1] // g * g, min(-(-s[2] // g) * g, w), min(-(-s[3] // g) * g, h))
         gb = [round(v / 4) for v in s]
         gc = gain.crop(gb)
-        if sample > 1: gc = gc.resize((gc.width // sample, gc.height // sample), Image.BOX)
+        if sample > 1: gc = gc.crop((0, 0, gc.width // sample * sample, gc.height // sample * sample)).resize((gc.width // sample, gc.height // sample), Image.BOX)
         gc.convert("RGB").save(out / f"{name}-{i}-gain.png", compress_level=1)
         regions.append(dict(left=left, top=top, right=right, bottom=bottom, sample=sample))
     fit = upright.convert("RGB").resize((1440, round(1440 * H / W)), Image.LANCZOS)

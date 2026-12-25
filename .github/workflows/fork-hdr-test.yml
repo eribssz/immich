@@ -1,5 +1,6 @@
-# Immich Fork: signed test APK of the HDR viewer, kept as a file on the run.
-# No release and no Telegram message, so the app's update check never offers it.
+# Immich Fork: test version of what's on this branch, as a pre-release with the link on Telegram.
+# The app's update check only looks at the latest full release, so it never offers this one. The
+# tag starts with "test-", because fork-release.yml counts the "fork-" ones for the next -rN.
 # Lives only on the test branch; don't merge.
 name: Fork HDR test build
 
@@ -16,14 +17,25 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TEST_TAG: fork-v4.0.1-r9-zoom-test1
+  # The release this is a test for.
+  NEXT: v4.0.1-r10
 
 jobs:
   build:
     if: github.repository == 'eribssz/immich'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
+      - name: Number the test version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          done=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq "[.[] | select(.tag_name | startswith(\"test-${NEXT}-rc\"))] | length")
+          echo "version=${NEXT}-rc$((done + 1))" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 100
@@ -91,7 +103,7 @@ jobs:
           ALIAS: immichfork
           ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          TAG: ${{ env.TEST_TAG }}
+          TAG: fork-${{ steps.version.outputs.version }}
           REV: 9
         run: |
           printf "%s" "$KEY_JKS" | base64 -d > android/key.jks
@@ -103,12 +115,11 @@ jobs:
           rm -f android/key.jks
           ls -la ../out
 
-      # The bare APK, so the link downloads it without a zip.
-      - uses: actions/upload-artifact@v7
-        continue-on-error: true
+      - uses: actions/upload-artifact@v4
         with:
+          name: apk
           path: out/*.apk
-          archive: false
+          compression-level: 0
           retention-days: 14
 
   # The part that decodes and draws the photo, on real Android with 50 and 200 MP photos.
@@ -150,3 +161,49 @@ jobs:
           ram-size: 6144M
           disk-size: 8G
           script: bash mobile/fork-hdr-harness/run.sh
+
+  # Only when everything above went well.
+  publish:
+    needs: [build, emulator]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: test-${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: out
+      - name: Publish the pre-release
+        id: publish
+        run: |
+          cat > notes.md <<EOF
+          **Test version, not a release.** Install it over Immich Fork 4.0.1-r9. To go back, install r9 over it.
+
+          What to try:
+          - Zoom far into a 50 MP and a 200 MP photo, on the phone and from the server: it should get sharp within a moment and stay in HDR.
+          - Pan around while zoomed in, then swipe to the next photo: both should stay smooth.
+          - Settings > Asset Viewer > HDR photos: turn it off to compare with the normal photo.
+
+          The app may offer r9 as an update while this is installed. Ignore that, it's the older one.
+
+          Built from ${GITHUB_SHA}.
+          EOF
+          publish() {
+            gh release create "$TAG" out/*.apk --repo "$GITHUB_REPOSITORY" --target "$1" --prerelease --latest=false \
+              --title "Immich Fork ${TAG#test-} (test)" --notes-file notes.md
+          }
+          # GitHub can refuse a tag on a commit that changes workflows, like this branch's.
+          publish "$GITHUB_SHA" || publish fork
+          apk=$(basename out/*.apk)
+          echo "url=${{ github.server_url }}/${GITHUB_REPOSITORY}/releases/download/${TAG}/${apk}" >> "$GITHUB_OUTPUT"
+      - name: Send the download link to Telegram
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          curl -sS "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT}" \
+            --data-urlencode "text=Immich Fork test version ${TAG#test-} is ready: ${{ steps.publish.outputs.url }}" > /dev/null

@@ -73,7 +73,15 @@ class ForkHdrDetailTest {
 
     // The reduced photo, made the way ForkHdr.kt does.
     var full: Size? = null
-    val reduced = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+    // From memory, like a downloaded photo. The Android 14 emulator misses the HDR data of a big file.
+    val mapped = java.io.RandomAccessFile(file, "r").use {
+      it.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, file.length())
+    }
+    val small = ImageDecoder.OnHeaderDecodedListener { decoder, _, _ -> decoder.setTargetSampleSize(8) }
+    val fromFile = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file), small).hasGainmap()
+    say("$name: HDR data found when read as a file: $fromFile")
+    took()
+    val reduced = ImageDecoder.decodeBitmap(ImageDecoder.createSource(mapped)) { decoder, info, _ ->
       full = info.size
       val scale = 4096.0 / max(info.size.width, info.size.height)
       decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
