@@ -401,8 +401,7 @@ class _AssetPageState extends ConsumerState<AssetPage> {
       );
     }
 
-    final forkVideo = PhotoView.customChild(
-      // Immich Fork: was `return`
+    final forkVideo = PhotoView.customChild( // Immich Fork: was `return`
       key: Key(asset.heroTag),
       childSize: asset.width != null && asset.height != null
           ? Size(asset.width!.toDouble(), asset.height!.toDouble())
@@ -432,9 +431,7 @@ class _AssetPageState extends ConsumerState<AssetPage> {
       ),
     );
     // Immich Fork: double tap seeks on videos (not on motion photos)
-    return asset.isVideo
-        ? ForkVideoDoubleTap(assetId: asset.id, isZoomed: () => _isZoomed, child: forkVideo)
-        : forkVideo;
+    return asset.isVideo ? ForkVideoDoubleTap(assetId: asset.id, isZoomed: () => _isZoomed, child: forkVideo) : forkVideo;
   }
 
   @override
