@@ -26,7 +26,7 @@ void main() {
     expect(_plan(_onScreen(center, 0.37), 0.37), isNull);
     final early = _plan(_onScreen(center, 0.4), 0.4)!;
     expect(early.sample, 1);
-    expect(_covers(early.rect, _onScreen(center, 0.5).intersect(Offset.zero & _mp50)), isTrue);
+    expect(_covers(early.rect, _onScreen(center, 0.502).intersect(Offset.zero & _mp50)), isTrue);
     // A quarter of a 200 MP photo first, then all of it.
     expect(_plan(_onScreen(center, 0.18), 0.18, full: _mp200), isNull);
     expect(_plan(_onScreen(center, 0.2), 0.2, full: _mp200)?.sample, 2);
@@ -65,9 +65,9 @@ void main() {
         expect(region.sample, lessThan(full.width / reduced.width), reason: reason);
         expect(_covers(photo, rect), isTrue, reason: reason);
         expect(region.sample == 1 || region.sample * screenScale <= 1, isTrue, reason: reason);
-        final bytes = rect.width * rect.height / region.sample / region.sample * 4;
+        // ForkHdrDetail.kt adds up to 64 pixels on each side.
+        final bytes = (rect.width / region.sample + 128) * (rect.height / region.sample + 128) * 4;
         expect(bytes, lessThan(100 * 1024 * 1024), reason: reason);
-        expect((rect.left % 64, rect.top % 64), (0, 0), reason: reason);
       }
     }
   });

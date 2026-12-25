@@ -20,9 +20,6 @@ const _maxMargin = 0.5;
 /// The next part is decoded when this much of the room is left.
 const _marginLeft = 0.4;
 
-/// Whole numbers in the smaller gain map and in the sampled pixels, so both line up.
-const _grid = 64;
-
 /// The detail is asked for when the reduced photo has this many screen pixels left for each of its
 /// own, so that it's there by the time that is 1. It's kept a bit longer, so a pinch around that
 /// point doesn't load it again and again.
@@ -103,14 +100,13 @@ ForkHdrRegion? planForkHdrRegion({
   }
 
   final rect = withMargin(margin);
-  final grid = (_grid * sample).toDouble();
   return ForkHdrRegion(
     Rect.fromLTRB(
-      (rect.left / grid).floor() * grid,
-      (rect.top / grid).floor() * grid,
-      (rect.right / grid).ceil() * grid,
-      (rect.bottom / grid).ceil() * grid,
-    ).intersect(photo),
+      rect.left.floorToDouble(),
+      rect.top.floorToDouble(),
+      rect.right.ceilToDouble(),
+      rect.bottom.ceilToDouble(),
+    ),
     sample,
   );
 }

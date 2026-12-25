@@ -17,7 +17,11 @@ import android.system.OsConstants
 import androidx.annotation.RequiresApi
 import androidx.exifinterface.media.ExifInterface
 import java.nio.ByteBuffer
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
+
+private const val GRID = 64
 
 /** An open photo file. Closes [file] itself; the decoder keeps the file mapped until [close]. */
 @RequiresApi(34)
@@ -44,18 +48,33 @@ internal class ForkHdrSource(file: ParcelFileDescriptor) : AutoCloseable {
     height = bounds.height().toInt()
   }
 
-  /** Decodes [region], in pixels of the upright photo, taking one in [sample] pixels. */
+  /** Decodes at least [region], in pixels of the upright photo, taking one in [sample] pixels. */
   fun decode(region: Rect, sample: Int): ForkHdrDetail {
     val stored = RectF(region)
     val inverse = Matrix().also { check(upright.invert(it)) }
     inverse.mapRect(stored)
-    val rect = Rect().also { stored.round(it) }
+    // Whole numbers in the smaller gain map and in the sampled pixels, so that both line up.
+    val grid = GRID * sample
+    val rect = Rect(
+      floor(stored.left / grid).toInt() * grid,
+      floor(stored.top / grid).toInt() * grid,
+      ceil(stored.right / grid).toInt() * grid,
+      ceil(stored.bottom / grid).toInt() * grid
+    )
+    check(rect.intersect(0, 0, decoder.width, decoder.height)) { "outside the photo" }
     val bitmap = decoder.decodeRegion(rect, BitmapFactory.Options().apply {
       inSampleSize = sample
       // Already on the GPU when it comes to drawing, so that frame isn't late.
       inPreferredConfig = Bitmap.Config.HARDWARE
     }) ?: error("nothing decoded")
-    return ForkHdrDetail(bitmap, RectF(rect), upright, width, height)
+    // At the edge of the photo, the last pixels may not fill a whole sample.
+    val covered = RectF(
+      rect.left.toFloat(),
+      rect.top.toFloat(),
+      rect.left.toFloat() + bitmap.width * sample,
+      rect.top.toFloat() + bitmap.height * sample
+    )
+    return ForkHdrDetail(bitmap, covered, upright, width, height)
   }
 
   override fun close() = decoder.recycle()
