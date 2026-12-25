@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -51,7 +52,7 @@ private const val BOOST_INTERVAL_MS = 250L
 class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
   private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
   private val main = Handler(Looper.getMainLooper())
-  private val executor = Executors.newSingleThreadExecutor {
+  private val executor = Executors.newFixedThreadPool(2) {
     Thread({
       Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
       it.run()
@@ -92,6 +93,10 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
         wanted.add(id)
         val localId = call.argument<String>("localId")
         val url = call.argument<String>("url")
+        if (localId == null && call.argument<Boolean>("unmeteredOnly") == true && isMetered()) {
+          wanted.remove(id)
+          return result.success(mapOf("reason" to "metered"))
+        }
         executor.execute { load(id, localId, url, result) }
       }
 
@@ -105,6 +110,9 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
       else -> result.notImplemented()
     }
   }
+
+  private fun isMetered() =
+    activity.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
 
   @RequiresApi(MIN_SDK)
   private fun load(id: Int, localId: String?, url: String?, result: MethodChannel.Result) {

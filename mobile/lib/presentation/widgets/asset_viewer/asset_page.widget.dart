@@ -503,13 +503,19 @@ class _AssetPageState extends ConsumerState<AssetPage> {
                   ),
                 ),
                 // Immich Fork: HDR version on top of the photo
-                if (_viewController != null && displayAsset.isImage && !displayAsset.isAnimatedImage)
+                if (displayAsset.isImage && !displayAsset.isAnimatedImage)
                   Positioned.fill(
                     child: ForkHdrLayer(
                       provider: getFullImageProvider(displayAsset, size: context.sizeData, localFilePath: viewIntentFilePath),
-                      controller: _viewController!,
+                      neighbors: () => [1, -1]
+                          .map((step) => ref.read(timelineServiceProvider).getAssetSafe(widget.index + step))
+                          .nonNulls
+                          .where((asset) => asset.isImage && !asset.isAnimatedImage)
+                          .map((asset) => getFullImageProvider(asset, size: context.sizeData)),
+                      controller: _viewController,
                       viewportSize: Size(viewportWidth, viewportHeight),
-                      active: isCurrent && !isPlayingMotionVideo,
+                      active: isCurrent,
+                      hidden: isPlayingMotionVideo,
                     ),
                   ),
                 if (showingOcr && displayAsset.width != null && displayAsset.height != null)
