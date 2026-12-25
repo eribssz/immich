@@ -17,6 +17,7 @@ enum SettingsKey<T> {
   // Image
   imagePreferRemote<bool>(),
   imageLoadOriginal<bool>(),
+  imageHdr<bool>(), // Immich Fork
 
   // Viewer
   viewerLoopVideo<bool>(),

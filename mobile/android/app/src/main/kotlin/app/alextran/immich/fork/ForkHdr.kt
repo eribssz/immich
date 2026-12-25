@@ -8,13 +8,16 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
+import android.graphics.Rect
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.provider.MediaStore
+import android.util.Size
 import android.view.Display
 import android.view.MotionEvent
 import android.view.View
@@ -29,6 +32,7 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
+import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
@@ -40,7 +44,7 @@ import kotlin.math.roundToInt
 private const val CHANNEL = "immich.fork/hdr"
 private const val MIN_SDK = Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
-// Android refuses to draw bitmaps over 100 MB. 4096 x 3072 is 50 MB.
+// Android refuses to draw bitmaps over 100 MB. 4096 x 3072 is 50 MB. ForkHdrDetail.kt has the rest.
 private const val MAX_SIDE = 4096
 
 // Switching the window in and out of HDR is slow, so it stays in HDR between two HDR photos.
@@ -65,12 +69,26 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
     }, "fork-hdr")
   }
 
+  // On its own, so that a zoom never waits for the neighbors to be decoded.
+  private val detailExecutor = Executors.newSingleThreadExecutor {
+    Thread({
+      Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + Process.THREAD_PRIORITY_LESS_FAVORABLE)
+      it.run()
+    }, "fork-hdr-detail")
+  }
+
   // Requests that Flutter hasn't released yet.
   private val wanted = ConcurrentHashMap.newKeySet<Int>()
   private val downloads = ConcurrentHashMap<Int, CancellationSignal>()
+  private val detailDownloads = ConcurrentHashMap<Int, CancellationSignal>()
+
+  // Detail thread only. Just the last photo zoomed into stays open.
+  private var openSource: Pair<Int, ForkHdrSource>? = null
 
   // Main thread only.
-  private val photos = HashMap<Int, Bitmap>()
+  private val photos = HashMap<Int, Photo>()
+  private val details = HashMap<Int, ForkHdrDetail>()
+  private val views = HashSet<HdrPhotoView>()
   private var attachedViews = 0
   private var flutterView: FlutterView? = null
   private var routingTouch = false
@@ -85,7 +103,8 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
       object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
         override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
           val params = args as Map<*, *>
-          return HdrPhotoView(context, photos[(params["id"] as Number).toInt()], params["fade"] == true)
+          val id = (params["id"] as Number).toInt()
+          return HdrPhotoView(context, id, photos[id], params["fade"] == true, params["zoomed"] == true)
         }
       }
     )
@@ -107,10 +126,25 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
         }
       }
 
+      "zoomed" -> {
+        views.forEach { if (it.photoId == id) it.show(call.argument<Boolean>("zoomed")!!) }
+        result.success(null)
+      }
+
+      "detail" -> loadDetail(id, call, result)
+
+      "detailOff" -> {
+        setDetail(id, null)
+        result.success(null)
+      }
+
       "release" -> {
         wanted.remove(id)
         downloads.remove(id)?.cancel()
+        detailDownloads.remove(id)?.cancel()
         photos.remove(id)
+        setDetail(id, null)
+        detailExecutor.execute { if (openSource?.first == id) closeSource() }
         result.success(null)
       }
 
@@ -143,38 +177,136 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
     )
   }
 
-  /** Runs [decode] and answers Flutter. A null bitmap is a photo without HDR. */
-  private fun finish(id: Int, result: MethodChannel.Result, decode: () -> Bitmap?) {
-    var bitmap: Bitmap? = null
+  /** Decodes the part on screen at full detail and shows it. Flutter asks for one at a time. */
+  private fun loadDetail(id: Int, call: MethodCall, result: MethodChannel.Result) {
+    if (Build.VERSION.SDK_INT < MIN_SDK) return result.success(mapOf("error" to "Android is too old"))
+    val region = Rect(
+      call.argument<Int>("left")!!, call.argument<Int>("top")!!,
+      call.argument<Int>("right")!!, call.argument<Int>("bottom")!!
+    )
+    val sample = call.argument<Int>("sample")!!
+    val localId = call.argument<String>("localId")
+
+    detailExecutor.execute {
+      if (localId != null || openSource?.first == id) {
+        return@execute finishDetail(id, result, region, sample) { openLocal(localId!!) }
+      }
+      // The viewer has just downloaded it, so this comes from the disk cache.
+      val signal = CancellationSignal()
+      detailDownloads[id] = signal
+      ImageFetcherManager.fetch(
+        call.argument<String>("url")!!,
+        signal,
+        onSuccess = { buffer, _ ->
+          detailDownloads.remove(id)
+          detailExecutor.execute {
+            try {
+              finishDetail(id, result, region, sample) {
+                ForkHdrSource.of(NativeBuffer.wrap(buffer.pointer, buffer.offset))
+              }
+            } finally {
+              buffer.free()
+            }
+          }
+        },
+        onFailure = { e ->
+          detailDownloads.remove(id)
+          detailExecutor.execute { finishDetail(id, result, region, sample) { throw e } }
+        }
+      )
+    }
+  }
+
+  @RequiresApi(MIN_SDK)
+  private fun finishDetail(
+    id: Int,
+    result: MethodChannel.Result,
+    region: Rect,
+    sample: Int,
+    open: () -> ForkHdrSource
+  ) {
+    var detail: ForkHdrDetail? = null
+    var error = "cancelled"
+    if (id in wanted) {
+      try {
+        val source = openSource?.takeIf { it.first == id }?.second ?: open().also {
+          closeSource()
+          openSource = id to it
+        }
+        detail = source.decode(region, sample)
+      } catch (e: Throwable) {
+        error = describe(e)
+      }
+    }
+    main.post {
+      if (detail == null || id !in wanted) return@post result.success(mapOf("error" to error))
+      setDetail(id, detail)
+      result.success(emptyMap<String, Any>())
+    }
+  }
+
+  @RequiresApi(MIN_SDK)
+  private fun openLocal(localId: String) = ForkHdrSource(
+    activity.contentResolver.openFileDescriptor(localUri(localId), "r") ?: throw IOException("no file")
+  )
+
+  private fun closeSource() {
+    openSource?.second?.close()
+    openSource = null
+  }
+
+  private fun setDetail(id: Int, detail: ForkHdrDetail?) {
+    val old = if (detail == null) details.remove(id) else details.put(id, detail)
+    if (old == null && detail == null) return
+    views.forEach { if (it.photoId == id) it.view.invalidate() }
+    // Up to 100 MB, so don't wait for the garbage collector.
+    old?.bitmap?.recycle()
+  }
+
+  private fun describe(e: Throwable) = "${e.javaClass.simpleName} ${e.message.orEmpty()}".take(120)
+
+  /** Runs [decode] and answers Flutter. A null photo is one without HDR. */
+  private fun finish(id: Int, result: MethodChannel.Result, decode: () -> Photo?) {
+    var decoded: Photo? = null
     var error: String? = null
     if (id in wanted) {
       try {
-        bitmap = decode()
+        decoded = decode()
       } catch (e: Throwable) {
-        error = "${e.javaClass.simpleName} ${e.message.orEmpty()}".take(120)
+        error = describe(e)
       }
     }
     main.post {
       if (id !in wanted) return@post result.success(mapOf("reason" to "cancelled"))
       if (error != null) return@post result.success(mapOf("error" to error))
-      val photo = bitmap ?: return@post result.success(mapOf("reason" to "no HDR in this photo"))
+      val photo = decoded ?: return@post result.success(mapOf("reason" to "no HDR in this photo"))
       photos[id] = photo
-      result.success(mapOf("width" to photo.width, "height" to photo.height))
+      result.success(
+        mapOf(
+          "width" to photo.bitmap.width,
+          "height" to photo.bitmap.height,
+          "fullWidth" to photo.fullWidth,
+          "fullHeight" to photo.fullHeight
+        )
+      )
     }
   }
 
+  private fun localUri(localId: String) =
+    ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, localId.toLong())
+
   @RequiresApi(MIN_SDK)
-  private fun decodeLocal(localId: String): Bitmap? {
-    val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, localId.toLong())
+  private fun decodeLocal(localId: String): Photo? {
+    val uri = localUri(localId)
     val head = activity.contentResolver.openInputStream(uri)?.use(::readHead) ?: return null
-    return if (mayHaveHdr(head)) decode(ImageDecoder.createSource(activity.contentResolver, uri)) else null
+    return if (mayHaveHdr(head)) decode(ImageDecoder.createSource(activity.contentResolver, uri), isJpeg(head)) else null
   }
 
   @RequiresApi(MIN_SDK)
-  private fun decodeDownloaded(file: ByteBuffer): Bitmap? {
+  private fun decodeDownloaded(file: ByteBuffer): Photo? {
     val head = ByteArray(minOf(HEAD_BYTES, file.remaining()))
     file.duplicate().get(head)
-    return if (mayHaveHdr(head)) decode(ImageDecoder.createSource(file)) else null
+    return if (mayHaveHdr(head)) decode(ImageDecoder.createSource(file), isJpeg(head)) else null
   }
 
   private fun readHead(stream: InputStream): ByteArray {
@@ -188,6 +320,9 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
     return head.copyOf(size)
   }
 
+  private fun isJpeg(head: ByteArray) =
+    head.size >= 2 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte()
+
   /**
    * Most photos have no HDR data, and decoding a big one to find out is slow. A JPEG says so in the
    * segments before the picture. Anything unclear counts as maybe: the decoder has the last word.
@@ -196,7 +331,7 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
     fun at(index: Int) = head[index].toInt() and 0xFF
     if (head.size < 12) return true
     if (String(head, 0, 4, Charsets.ISO_8859_1) == "RIFF") return false // WebP
-    if (at(0) != 0xFF || at(1) != 0xD8) return true
+    if (!isJpeg(head)) return true
 
     var pos = 2
     while (pos + 4 <= head.size) {
@@ -216,17 +351,22 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
   }
 
   @RequiresApi(MIN_SDK)
-  private fun decode(source: ImageDecoder.Source): Bitmap? =
-    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+  private fun decode(source: ImageDecoder.Source, jpeg: Boolean): Photo? {
+    var full: Size? = null
+    val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
       val longSide = max(info.size.width, info.size.height)
       if (longSide > MAX_SIDE) {
+        // Other formats don't say reliably which way up the stored pixels are.
+        if (jpeg) full = info.size
         val scale = MAX_SIDE.toDouble() / longSide
         decoder.setTargetSize(
           max(1, (info.size.width * scale).roundToInt()),
           max(1, (info.size.height * scale).roundToInt())
         )
       }
-    }.takeIf { it.hasGainmap() }
+    }
+    return if (bitmap.hasGainmap()) Photo(bitmap, halfSize(bitmap), full?.width, full?.height) else null
+  }
 
   /**
    * While the HDR view is up it would sit between the finger and Flutter. Hand touches straight to
@@ -285,7 +425,17 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
     channel.invokeMethod("ratio", if (display.isHdrSdrRatioAvailable) display.hdrSdrRatio.toDouble() else null)
   }
 
-  private inner class HdrPhotoView(context: Context, photo: Bitmap?, fade: Boolean) : PlatformView {
+  /** The full size is only there when the photo had to be reduced and can be decoded in parts. */
+  private class Photo(val bitmap: Bitmap, val half: Bitmap, val fullWidth: Int?, val fullHeight: Int?)
+
+  private inner class HdrPhotoView(
+    context: Context,
+    // Not "id", which inside the view below is the view's own.
+    val photoId: Int,
+    private val photo: Photo?,
+    fade: Boolean,
+    zoomed: Boolean
+  ) : PlatformView {
     // The same photo in SDR is right below, so this brightens the highlights and nothing else.
     // It fades the picture and not the view, which could go through an SDR buffer.
     private val fadeIn = if (!fade) null else ValueAnimator.ofInt(0, 255).apply {
@@ -305,14 +455,29 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
         fadeIn?.end()
         onViewDetached()
       }
+
+      override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        // The zoom is applied outside this view, so this is drawn with all its pixels.
+        details[photoId]?.draw(canvas, width.toFloat(), height.toFloat(), imageAlpha)
+      }
     }.apply {
       scaleType = ImageView.ScaleType.FIT_XY
-      setImageBitmap(photo)
       if (fade) imageAlpha = 0
     }
 
+    init {
+      views.add(this)
+      show(zoomed)
+    }
+
+    fun show(zoomed: Boolean) = image.setImageBitmap(if (zoomed) photo?.bitmap else photo?.half)
+
     override fun getView(): View = image
 
-    override fun dispose() = image.setImageDrawable(null)
+    override fun dispose() {
+      views.remove(this)
+      image.setImageDrawable(null)
+    }
   }
 }

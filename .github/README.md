@@ -7,6 +7,8 @@ A personal Android build of [Immich](https://github.com/immich-app/immich), with
 **Photos**
 
 - HDR photos in the viewer, with the current HDR boost next to the time and in the details
+- Full detail of 50 and 200 MP photos when zooming in, in HDR too
+- HDR photos on or off, in Settings > Asset Viewer
 - Whole, uncropped photos in the grid at the two largest sizes
 - The day shown while scrolling
 - Date groups on or off, in Photos and in albums
