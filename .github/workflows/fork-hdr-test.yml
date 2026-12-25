@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TEST_TAG: fork-v4.0.1-hdr-test1
+  TEST_TAG: fork-v4.0.1-hdr-test2
 
 jobs:
   build:
@@ -29,8 +29,8 @@ jobs:
           fetch-depth: 100
           persist-credentials: false
 
-      # Same Immich version as r7. REV 7 below gives it r7's version code, so
-      # it installs over r7 and r7 or r8 installs back over it.
+      # Same Immich version as r8. REV 8 below gives it r8's version code, so
+      # it installs over r7 or r8 and r8 installs back over it.
       - name: Put the fork's changes on Immich v4.0.1
         run: |
           base=$(cat .fork-base)
@@ -85,7 +85,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           TAG: ${{ env.TEST_TAG }}
-          REV: 7
+          REV: 8
         run: |
           printf "%s" "$KEY_JKS" | base64 -d > android/key.jks
           name=$(grep -m1 '^version:' pubspec.yaml | sed -E 's/version: *([^+]+)\+.*/\1/')
