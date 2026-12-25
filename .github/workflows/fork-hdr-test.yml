@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TEST_TAG: fork-v4.0.1-hdr-test4
+  TEST_TAG: fork-v4.0.1-hdr-test5
 
 jobs:
   build:

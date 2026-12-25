@@ -2,6 +2,7 @@
 // Flutter only shows 8-bit SDR images on Android, so the HDR version has to be drawn by Android.
 package app.alextran.immich.fork
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ContentUris
 import android.content.Context
@@ -49,6 +50,9 @@ private const val HDR_OFF_DELAY_MS = 2000L
 // The boost changes on every frame while the screen ramps up; each update redraws the label.
 private const val BOOST_INTERVAL_MS = 250L
 
+// For a photo that wasn't ready when it came on screen.
+private const val FADE_MS = 150L
+
 class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
   private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
   private val main = Handler(Looper.getMainLooper())
@@ -77,8 +81,10 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
     engine.platformViewsController.registry.registerViewFactory(
       CHANNEL,
       object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
-        override fun create(context: Context, viewId: Int, args: Any?): PlatformView =
-          HdrPhotoView(context, photos[(args as Number).toInt()])
+        override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
+          val params = args as Map<*, *>
+          return HdrPhotoView(context, photos[(params["id"] as Number).toInt()], params["fade"] == true)
+        }
       }
     )
   }
@@ -233,20 +239,30 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
     channel.invokeMethod("ratio", if (display.isHdrSdrRatioAvailable) display.hdrSdrRatio.toDouble() else null)
   }
 
-  private inner class HdrPhotoView(context: Context, photo: Bitmap?) : PlatformView {
-    private val image = object : ImageView(context) {
+  private inner class HdrPhotoView(context: Context, photo: Bitmap?, fade: Boolean) : PlatformView {
+    // The same photo in SDR is right below, so this brightens the highlights and nothing else.
+    // It fades the picture and not the view, which could go through an SDR buffer.
+    private val fadeIn = if (!fade) null else ValueAnimator.ofInt(0, 255).apply {
+      duration = FADE_MS
+      addUpdateListener { image.imageAlpha = it.animatedValue as Int }
+    }
+
+    private val image: ImageView = object : ImageView(context) {
       override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         onViewAttached(this)
+        fadeIn?.start()
       }
 
       override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        fadeIn?.end()
         onViewDetached()
       }
     }.apply {
       scaleType = ImageView.ScaleType.FIT_XY
       setImageBitmap(photo)
+      if (fade) imageAlpha = 0
     }
 
     override fun getView(): View = image

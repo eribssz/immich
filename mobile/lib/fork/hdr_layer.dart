@@ -65,6 +65,9 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
   /// Set once the photo may be on screen. It then stays there until the page is gone.
   bool _shown = false;
 
+  /// A photo that comes in after its page fades in instead of popping up.
+  bool _fade = true;
+
   @override
   void initState() {
     super.initState();
@@ -144,6 +147,7 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
   /// A neighbor prepared ahead of time can be shown from the first frame of the swipe.
   void _useCached() {
     _photo = _cache.peek(widget.provider);
+    _fade = _photo == null || _fastLayer != true;
     if (_photo == null && _cache.pending(widget.provider) != null) {
       unawaited(_load());
     }
@@ -242,7 +246,7 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
         offset: widget.controller?.position ?? Offset.zero,
         child: Transform.scale(
           scale: zoom,
-          child: _HdrPhoto(key: ValueKey(photo.id), id: photo.id),
+          child: _HdrPhoto(key: ValueKey(photo.id), id: photo.id, fade: _fade),
         ),
       ),
     );
@@ -251,8 +255,9 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
 
 class _HdrPhoto extends StatelessWidget {
   final int id;
+  final bool fade;
 
-  const _HdrPhoto({super.key, required this.id});
+  const _HdrPhoto({super.key, required this.id, required this.fade});
 
   @override
   Widget build(BuildContext context) {
@@ -271,14 +276,14 @@ class _HdrPhoto extends StatelessWidget {
                 id: params.id,
                 viewType: _viewType,
                 layoutDirection: TextDirection.ltr,
-                creationParams: id,
+                creationParams: {'id': id, 'fade': fade},
                 creationParamsCodec: const StandardMessageCodec(),
               )
             : PlatformViewsService.initExpensiveAndroidView(
                 id: params.id,
                 viewType: _viewType,
                 layoutDirection: TextDirection.ltr,
-                creationParams: id,
+                creationParams: {'id': id, 'fade': fade},
                 creationParamsCodec: const StandardMessageCodec(),
               );
         controller.addOnPlatformViewCreatedListener(params.onPlatformViewCreated);
