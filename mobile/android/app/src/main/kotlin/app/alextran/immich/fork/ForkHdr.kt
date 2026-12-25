@@ -11,6 +11,7 @@ import android.graphics.ImageDecoder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.provider.MediaStore
 import android.view.Display
 import android.view.MotionEvent
@@ -41,10 +42,21 @@ private const val MIN_SDK = Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 // Android refuses to draw bitmaps over 100 MB. 4096 x 3072 is 50 MB.
 private const val MAX_SIDE = 4096
 
+// Switching the window in and out of HDR is slow, so it stays in HDR between two HDR photos.
+private const val HDR_OFF_DELAY_MS = 2000L
+
+// The boost changes on every frame while the screen ramps up; each update redraws the label.
+private const val BOOST_INTERVAL_MS = 250L
+
 class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
   private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
   private val main = Handler(Looper.getMainLooper())
-  private val executor = Executors.newSingleThreadExecutor()
+  private val executor = Executors.newSingleThreadExecutor {
+    Thread({
+      Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+      it.run()
+    }, "fork-hdr")
+  }
 
   // Requests that Flutter hasn't released yet.
   private val wanted = ConcurrentHashMap.newKeySet<Int>()
@@ -56,6 +68,8 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
   private var flutterView: FlutterView? = null
   private var routingTouch = false
   private var ratioListener: Consumer<Display>? = null
+  private var ratioPending = false
+  private val hdrOff = Runnable { activity.window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT }
 
   init {
     channel.setMethodCallHandler(::onCall)
@@ -178,11 +192,22 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
     (parent as? FlutterView)?.let { flutterView = it }
     if (attachedViews++ > 0 || Build.VERSION.SDK_INT < MIN_SDK) return
 
-    activity.window.colorMode = ActivityInfo.COLOR_MODE_HDR
+    main.removeCallbacks(hdrOff)
+    if (activity.window.colorMode != ActivityInfo.COLOR_MODE_HDR) {
+      activity.window.colorMode = ActivityInfo.COLOR_MODE_HDR
+    }
     val display = activity.display ?: return
     sendRatio(display)
     if (display.isHdrSdrRatioAvailable) {
-      val listener = Consumer<Display> { sendRatio(it) }
+      val listener = Consumer<Display> {
+        if (!ratioPending) {
+          ratioPending = true
+          main.postDelayed({
+            ratioPending = false
+            sendRatio(it)
+          }, BOOST_INTERVAL_MS)
+        }
+      }
       ratioListener = listener
       display.registerHdrSdrRatioChangedListener(activity.mainExecutor, listener)
     }
@@ -192,7 +217,7 @@ class ForkHdr(private val activity: Activity, engine: FlutterEngine) {
     if (--attachedViews > 0 || Build.VERSION.SDK_INT < MIN_SDK) return
     ratioListener?.let { activity.display?.unregisterHdrSdrRatioChangedListener(it) }
     ratioListener = null
-    activity.window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT
+    main.postDelayed(hdrOff, HDR_OFF_DELAY_MS)
   }
 
   @RequiresApi(MIN_SDK)

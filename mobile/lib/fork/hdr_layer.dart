@@ -18,6 +18,9 @@ const _channel = MethodChannel(_channelName);
 /// How much brighter than normal white the screen can go right now. 1 = no HDR.
 final _screenBoost = ValueNotifier<double?>(null);
 
+/// Whether the phone can show a native view without slowing down everything Flutter draws.
+bool? _fastLayer;
+
 class ForkHdrLayer extends StatefulWidget {
   /// The provider the viewer shows, which tells where the photo comes from.
   final ImageProvider provider;
@@ -48,6 +51,8 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
   Animation<double>? _routeAnimation;
   Timer? _timer;
 
+  /// Set once the photo has been put on screen, which never happens during a swipe.
+  bool _shown = false;
   int? _id;
   Size? _photoSize;
   String? _status;
@@ -68,8 +73,8 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
     super.didChangeDependencies();
     final scrolling = Scrollable.maybeOf(context, axis: Axis.horizontal)?.position.isScrollingNotifier;
     if (scrolling != _scrolling) {
-      _scrolling?.removeListener(_update);
-      _scrolling = scrolling?..addListener(_update);
+      _scrolling?.removeListener(_onScrolling);
+      _scrolling = scrolling?..addListener(_onScrolling);
     }
     final animation = ModalRoute.of(context)?.animation;
     if (animation != _routeAnimation) {
@@ -93,7 +98,7 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
 
   @override
   void dispose() {
-    _scrolling?.removeListener(_update);
+    _scrolling?.removeListener(_onScrolling);
     _routeAnimation?.removeStatusListener(_onRouteStatus);
     unawaited(_controllerSub?.cancel());
     _release();
@@ -117,16 +122,28 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
     }
   }
 
+  void _onScrolling() {
+    if (mounted) {
+      setState(_update);
+    }
+  }
+
   void _update() {
+    final scrolling = _scrolling?.value == true;
     if (!widget.active) {
-      _release();
+      _timer?.cancel();
+      // Adding or removing the native view costs a frame or more, so wait for the swipe to end.
+      if (!scrolling || !_shown) {
+        _release();
+      }
       return;
     }
     if (_id != null) {
+      _shown = _shown || (_photoSize != null && !scrolling);
       return;
     }
     _timer?.cancel();
-    if (_scrolling?.value != true && _routeOpen) {
+    if (!scrolling && _routeOpen) {
       _timer = Timer(_settleDelay, _load);
     }
   }
@@ -139,6 +156,7 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
     }
     _id = null;
     _photoSize = null;
+    _shown = false;
     _status = null;
   }
 
@@ -157,6 +175,10 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
     Map<String, Object?>? photo;
     String? error;
     try {
+      _fastLayer ??= await HybridAndroidViewController.checkIfSupported();
+      if (!mounted || _id != id) {
+        return;
+      }
       photo = await _channel.invokeMapMethod<String, Object?>('load', {'id': id, 'localId': localId, 'url': url});
     } on PlatformException catch (e) {
       error = 'failed: ${e.message}';
@@ -172,13 +194,16 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
         return;
       }
       _photoSize = Size(width.toDouble(), height.toDouble());
-      _status = photo?['hdrScreen'] == true ? 'on ($from)' : 'photo has HDR, but this screen reports none ($from)';
+      _status = photo?['hdrScreen'] == true
+          ? 'on ($from, ${_fastLayer == true ? 'fast' : 'slow'} layer)'
+          : 'photo has HDR, but this screen reports none ($from)';
+      _update();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.active) {
+    if (!widget.active && !_shown) {
       return const SizedBox.shrink();
     }
     return IgnorePointer(
@@ -200,7 +225,7 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
     final photoSize = _photoSize;
     final scale = widget.controller.scale;
     final initialScale = widget.controller.scaleBoundaries?.initialScale;
-    if (photoSize == null || scale == null || initialScale == null || !_routeOpen) {
+    if (!_shown || photoSize == null || scale == null || initialScale == null || !_routeOpen) {
       return null;
     }
     // The photo shrinks while it's dragged down to close the viewer: leave that to the normal one.
@@ -216,7 +241,10 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
       rect: Alignment.center.inscribe(fitted, Offset.zero & viewport),
       child: Transform.translate(
         offset: widget.controller.position,
-        child: Transform.scale(scale: zoom, child: _HdrPhoto(key: ValueKey(_id), id: _id!)),
+        child: Transform.scale(
+          scale: zoom,
+          child: _HdrPhoto(key: ValueKey(_id), id: _id!),
+        ),
       ),
     );
   }
@@ -236,16 +264,24 @@ class _HdrPhoto extends StatelessWidget {
         gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
         hitTestBehavior: PlatformViewHitTestBehavior.transparent,
       ),
-      // "Expensive" = the view is part of the app's real window. The cheaper kinds go through an
-      // SDR texture, which loses the HDR.
+      // Both kinds put the view in the app's real window; others go through an SDR texture, which
+      // loses the HDR. "Expensive" makes all of Flutter draw a slower way while the view is up.
       onCreatePlatformView: (params) {
-        final controller = PlatformViewsService.initExpensiveAndroidView(
-          id: params.id,
-          viewType: _channelName,
-          layoutDirection: TextDirection.ltr,
-          creationParams: id,
-          creationParamsCodec: const StandardMessageCodec(),
-        );
+        final AndroidViewController controller = _fastLayer == true
+            ? PlatformViewsService.initHybridAndroidView(
+                id: params.id,
+                viewType: _channelName,
+                layoutDirection: TextDirection.ltr,
+                creationParams: id,
+                creationParamsCodec: const StandardMessageCodec(),
+              )
+            : PlatformViewsService.initExpensiveAndroidView(
+                id: params.id,
+                viewType: _channelName,
+                layoutDirection: TextDirection.ltr,
+                creationParams: id,
+                creationParamsCodec: const StandardMessageCodec(),
+              );
         controller.addOnPlatformViewCreatedListener(params.onPlatformViewCreated);
         unawaited(controller.create());
         return controller;

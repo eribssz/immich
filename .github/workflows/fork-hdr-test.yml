@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TEST_TAG: fork-v4.0.1-hdr-test2
+  TEST_TAG: fork-v4.0.1-hdr-test3
 
 jobs:
   build:
@@ -101,4 +101,12 @@ jobs:
           name: hdr-test-apk
           path: out/*.apk
           compression-level: 0
+          retention-days: 14
+
+      # The bare APK, so the link downloads it without a zip.
+      - uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          path: out/*.apk
+          archive: false
           retention-days: 14
