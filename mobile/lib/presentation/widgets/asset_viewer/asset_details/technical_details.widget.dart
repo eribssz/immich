@@ -4,6 +4,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/exif.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/fork/hdr_boost.dart';
 import 'package:immich_mobile/fork/original_path_tile.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/sheet_tile.widget.dart';
@@ -34,6 +35,7 @@ class TechnicalDetails extends ConsumerWidget {
         ),
         _buildFileInfoTile(context, ref, asset, exifInfo),
         ForkOriginalPathTile(asset: asset),
+        const ForkHdrTile(),
         if (cameraTitle != null) ...[
           const SizedBox(height: 16),
           SheetTile(

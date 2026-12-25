@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TEST_TAG: fork-v4.0.1-hdr-test5
+  TEST_TAG: fork-v4.0.1-hdr-test6
 
 jobs:
   build:
@@ -79,7 +79,9 @@ jobs:
 
       - name: Test the HDR cache
         working-directory: ./mobile
-        run: flutter test test/fork/hdr_cache_test.dart
+        run: |
+          dart analyze lib/fork lib/presentation/widgets/asset_viewer test/fork/hdr_cache_test.dart
+          flutter test test/fork/hdr_cache_test.dart
 
       - name: Build the signed APK
         working-directory: ./mobile

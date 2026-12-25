@@ -1,14 +1,19 @@
-// Immich Fork (HDR test): keeps the photo being looked at and its neighbors decoded in HDR, so a
+// Immich Fork: keeps the photo being looked at and its neighbors decoded in HDR, so a
 // swipe shows the next photo in HDR right away.
 import 'dart:async';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
+import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/presentation/widgets/images/local_image_provider.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
 import 'package:immich_mobile/utils/image_url_builder.dart';
+import 'package:logging/logging.dart';
+import 'package:openapi/api.dart';
 
 const kForkHdrChannel = MethodChannel('immich.fork/hdr');
+
+final _log = Logger('ForkHdr');
 
 /// A photo as decoded by ForkHdr.kt, which holds the pixels under [id].
 class ForkHdrPhoto {
@@ -16,18 +21,16 @@ class ForkHdrPhoto {
 
   /// Null when the photo can't be shown in HDR.
   final Size? size;
-  final String status;
 
-  const ForkHdrPhoto(this.id, this.size, this.status);
+  const ForkHdrPhoto(this.id, this.size);
 }
 
 class _Entry {
   final int id;
-  final bool unmeteredOnly;
   late final Future<ForkHdrPhoto> future;
   ForkHdrPhoto? photo;
 
-  _Entry(this.id, this.unmeteredOnly);
+  _Entry(this.id);
 }
 
 class ForkHdrCache {
@@ -41,56 +44,50 @@ class ForkHdrCache {
   /// The photo being prepared, if any.
   Future<ForkHdrPhoto>? pending(ImageProvider provider) => _entries[provider]?.future;
 
-  /// Decodes a photo, or returns the one already decoded. With [unmeteredOnly], a photo that has to
-  /// be downloaded is skipped on mobile data.
-  Future<ForkHdrPhoto> load(ImageProvider provider, {bool unmeteredOnly = false}) {
+  /// Decodes a photo, or returns the one already decoded.
+  Future<ForkHdrPhoto> load(ImageProvider provider) {
     final existing = _entries[provider];
     if (existing != null) {
       return existing.future;
     }
-    final entry = _entries[provider] = _Entry(_nextId++, unmeteredOnly);
+    final entry = _entries[provider] = _Entry(_nextId++);
     return entry.future = _load(provider, entry);
   }
 
   Future<ForkHdrPhoto> _load(ImageProvider provider, _Entry entry) async {
-    final (String? localId, String? url, String from) = switch (provider) {
-      LocalFullImageProvider p => (p.id, null, 'phone file'),
-      RemoteFullImageProvider p => (null, getOriginalUrlForRemoteId(p.assetId, edited: p.edited), 'server original'),
-      _ => (null, null, ''),
+    final (String? localId, String? url) = switch (provider) {
+      LocalFullImageProvider p => (p.id, null),
+      RemoteFullImageProvider p => (null, _remoteUrl(p)),
+      _ => (null, null),
     };
     if (localId == null && url == null) {
-      return entry.photo = ForkHdrPhoto(entry.id, null, 'unsupported source');
+      return entry.photo = ForkHdrPhoto(entry.id, null);
     }
 
     Map<String, Object?>? result;
-    String? error;
     try {
       result = await kForkHdrChannel.invokeMapMethod<String, Object?>('load', {
         'id': entry.id,
         'localId': localId,
         'url': url,
-        'unmeteredOnly': entry.unmeteredOnly,
       });
     } on PlatformException catch (e) {
-      error = 'failed: ${e.message}';
+      result = {'error': e.message};
+    }
+    if (result?['error'] case final error?) {
+      _log.warning('Could not load the HDR version: $error');
     }
 
     final width = result?['width'] as int?;
     final height = result?['height'] as int?;
-    if (width == null || height == null) {
-      final photo = ForkHdrPhoto(entry.id, null, '${error ?? result?['reason']} ($from)');
-      // Only a neighbor that was skipped: opening it still has to load it.
-      if (result?['reason'] == 'metered' && _entries[provider] == entry) {
-        _entries.remove(provider);
-      }
-      return entry.photo = photo;
-    }
-    return entry.photo = ForkHdrPhoto(
-      entry.id,
-      Size(width.toDouble(), height.toDouble()),
-      result?['hdrScreen'] == true ? 'on ($from)' : 'photo has HDR, but this screen reports none ($from)',
-    );
+    final size = width == null || height == null ? null : Size(width.toDouble(), height.toDouble());
+    return entry.photo = ForkHdrPhoto(entry.id, size);
   }
+
+  /// The same file the viewer ends up showing, so "Load original image" decides here too.
+  static String _remoteUrl(RemoteFullImageProvider p) => SettingsRepository.instance.appConfig.image.loadOriginal
+      ? getOriginalUrlForRemoteId(p.assetId, edited: p.edited)
+      : getThumbnailUrlForRemoteId(p.assetId, type: AssetMediaSize.preview, thumbhash: p.thumbhash, edited: p.edited);
 
   /// Keeps [current] and prepares [neighbors]; everything else is let go.
   void keep(ImageProvider current, Iterable<ImageProvider> neighbors) {
@@ -101,7 +98,7 @@ class ForkHdrCache {
       }
     }
     for (final provider in neighbors) {
-      unawaited(load(provider, unmeteredOnly: true));
+      unawaited(load(provider));
     }
   }
 

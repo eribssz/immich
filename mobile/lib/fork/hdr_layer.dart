@@ -1,4 +1,4 @@
-// Immich Fork (HDR test): draws a photo's HDR version on top of the normal one in the viewer, with a
+// Immich Fork: draws a photo's HDR version on top of the normal one in the viewer, with a
 // native Android view (ForkHdr.kt), and follows zoom and pan.
 import 'dart:async';
 
@@ -7,13 +7,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:immich_mobile/fork/hdr_boost.dart';
 import 'package:immich_mobile/fork/hdr_cache.dart';
 import 'package:immich_mobile/widgets/photo_view/photo_view.dart';
 
 const _viewType = 'immich.fork/hdr';
-
-/// How much brighter than normal white the screen can go right now. 1 = no HDR.
-final _screenBoost = ValueNotifier<double?>(null);
 
 /// Whether the phone can show a native view without slowing down everything Flutter draws.
 bool? _fastLayer;
@@ -60,7 +58,6 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
   Timer? _timer;
 
   ForkHdrPhoto? _photo;
-  bool _loading = false;
 
   /// Set once the photo may be on screen. It then stays there until the page is gone.
   bool _shown = false;
@@ -74,7 +71,7 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
     _openLayers++;
     kForkHdrChannel.setMethodCallHandler((call) async {
       if (call.method == 'ratio') {
-        _screenBoost.value = call.arguments as double?;
+        forkHdrScreenBoost.value = call.arguments as double?;
       }
     });
     _listenToController();
@@ -105,7 +102,6 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
     }
     if (oldWidget.provider != widget.provider) {
       _photo = null;
-      _loading = false;
       _shown = false;
       _useCached();
     }
@@ -115,6 +111,7 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
   @override
   void dispose() {
     _timer?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _publish());
     _scrolling?.removeListener(_onChanged);
     _routeAnimation?.removeStatusListener(_onRouteStatus);
     unawaited(_controllerSub?.cancel());
@@ -162,6 +159,17 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
     if (widget.active && !scrolling && _routeOpen) {
       _timer = Timer(_settleDelay, _onSettled);
     }
+    // Other widgets listen to this, and can't be told in the middle of a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _publish());
+  }
+
+  /// Tells the top bar and the details whether the photo being looked at is in HDR.
+  void _publish() {
+    if (mounted && widget.active && !widget.hidden && _shown) {
+      forkHdrShownBy.value = this;
+    } else if (forkHdrShownBy.value == this) {
+      forkHdrShownBy.value = null;
+    }
   }
 
   Future<void> _onSettled() async {
@@ -176,7 +184,6 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
 
   Future<void> _load() async {
     final provider = widget.provider;
-    _loading = true;
     if (_fastLayer == null) {
       try {
         _fastLayer = await HybridAndroidViewController.checkIfSupported();
@@ -192,9 +199,7 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
       return;
     }
     setState(() {
-      _loading = false;
-      // A neighbor skipped on mobile data isn't kept, and loads once it's the photo looked at.
-      _photo = _cache.peek(provider) == photo ? photo : null;
+      _photo = photo;
       _update();
     });
   }
@@ -204,22 +209,7 @@ class _ForkHdrLayerState extends State<ForkHdrLayer> {
     if (widget.hidden) {
       return const SizedBox.shrink();
     }
-    final photo = _photo;
-    final layer = _fastLayer == true ? 'fast' : 'slow';
-    final status = photo == null ? (_loading ? 'loading' : null) : '${photo.status}, $layer layer';
-    return IgnorePointer(
-      child: Stack(
-        children: [
-          ?_buildPhoto(),
-          if (status != null)
-            Positioned(
-              left: 12,
-              top: MediaQuery.paddingOf(context).top + kToolbarHeight + 8,
-              child: _StatusLabel(status: status, showBoost: photo?.size != null),
-            ),
-        ],
-      ),
-    );
+    return IgnorePointer(child: Stack(children: [?_buildPhoto()]));
   }
 
   Widget? _buildPhoto() {
@@ -290,30 +280,6 @@ class _HdrPhoto extends StatelessWidget {
         unawaited(controller.create());
         return controller;
       },
-    );
-  }
-}
-
-class _StatusLabel extends StatelessWidget {
-  final String status;
-  final bool showBoost;
-
-  const _StatusLabel({required this.status, required this.showBoost});
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(6)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: ValueListenableBuilder(
-          valueListenable: _screenBoost,
-          builder: (context, boost, _) => Text(
-            'HDR test: $status${showBoost && boost != null ? ', boost ${boost.toStringAsFixed(1)}x' : ''}',
-            style: const TextStyle(color: Colors.white, fontSize: 11, decoration: TextDecoration.none),
-          ),
-        ),
-      ),
     );
   }
 }

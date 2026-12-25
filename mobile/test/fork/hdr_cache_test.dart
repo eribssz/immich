@@ -1,7 +1,8 @@
-import 'package:flutter/painting.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/fork/hdr_boost.dart';
 import 'package:immich_mobile/fork/hdr_cache.dart';
 import 'package:immich_mobile/presentation/widgets/images/local_image_provider.dart';
 
@@ -12,24 +13,19 @@ void main() {
   final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   late List<String> loaded;
   late Map<int, String> held;
-  late bool metered;
 
   setUp(() {
     loaded = [];
     held = {};
-    metered = false;
     messenger.setMockMethodCallHandler(kForkHdrChannel, (call) async {
       final args = call.arguments as Map;
       if (call.method == 'release') {
         held.remove(args['id']);
         return null;
       }
-      if (metered && args['unmeteredOnly'] == true) {
-        return {'reason': 'metered'};
-      }
       loaded.add(args['localId'] as String);
       held[args['id'] as int] = args['localId'] as String;
-      return {'width': 3000, 'height': 4000, 'hdrScreen': true};
+      return {'width': 3000, 'height': 4000};
     });
   });
 
@@ -54,12 +50,20 @@ void main() {
     expect(held, isEmpty);
   });
 
-  test('a neighbor skipped on mobile data still loads when opened', () async {
-    metered = true;
-    final cache = ForkHdrCache();
-    cache.keep(photo('1'), [photo('2')]);
-    await pumpEventQueue();
-    expect(cache.peek(photo('2')), isNull);
-    expect((await cache.load(photo('2'))).size, isNotNull);
+  testWidgets('the boost shows next to the time only while an HDR photo is on screen', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: ForkHdrTimeText('09:40')));
+    expect(find.text('09:40'), findsOneWidget);
+
+    forkHdrShownBy.value = Object();
+    await tester.pump();
+    expect(find.text('09:40  •  HDR'), findsOneWidget);
+
+    forkHdrScreenBoost.value = 4.96;
+    await tester.pump();
+    expect(find.text('09:40  •  HDR 5.0×'), findsOneWidget);
+
+    forkHdrShownBy.value = null;
+    await tester.pump();
+    expect(find.text('09:40'), findsOneWidget);
   });
 }

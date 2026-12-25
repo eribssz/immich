@@ -7,6 +7,7 @@ import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
+import 'package:immich_mobile/fork/hdr_boost.dart'; // Immich Fork
 import 'package:immich_mobile/presentation/actions/action.widget.dart';
 import 'package:immich_mobile/presentation/actions/favorite.action.dart';
 import 'package:immich_mobile/presentation/widgets/action_buttons/motion_photo_action_button.widget.dart';
@@ -164,7 +165,8 @@ class _AssetInfoTitle extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(dateFormatted, style: context.textTheme.labelLarge?.copyWith(color: Colors.white)),
-        Text(timeFormatted, style: context.textTheme.labelMedium?.copyWith(color: Colors.white70)),
+        // Immich Fork: the HDR boost after the time
+        ForkHdrTimeText(timeFormatted, style: context.textTheme.labelMedium?.copyWith(color: Colors.white70)),
       ],
     );
   }
