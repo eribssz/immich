@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ext.SdkExtensions
+import android.view.MotionEvent
 import app.alextran.immich.background.BackgroundEngineLock
 import app.alextran.immich.background.BackgroundWorkerApiImpl
 import app.alextran.immich.background.BackgroundWorkerFgHostApi
@@ -15,6 +16,7 @@ import app.alextran.immich.connectivity.ConnectivityApiImpl
 import app.alextran.immich.core.HttpClientManager
 import app.alextran.immich.core.ImmichPlugin
 import app.alextran.immich.core.NetworkApiPlugin
+import app.alextran.immich.fork.ForkHdr
 import me.albemala.native_video_player.NativeVideoPlayerPlugin
 import app.alextran.immich.images.LocalImageApi
 import app.alextran.immich.images.LocalImagesImpl
@@ -31,9 +33,12 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
+  private var forkHdr: ForkHdr? = null // Immich Fork
+
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
     registerPlugins(this, flutterEngine)
+    forkHdr = ForkHdr(this, flutterEngine) // Immich Fork
     // Immich Fork: restart the app after switching accounts
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "immich.fork/restart").setMethodCallHandler { call, result ->
       if (call.method == "restart") {
@@ -53,6 +58,10 @@ class MainActivity : FlutterFragmentActivity() {
       }
     }
   }
+
+  // Immich Fork: touches skip the HDR photo view
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+    forkHdr?.routeTouch(event) == true || super.dispatchTouchEvent(event)
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)

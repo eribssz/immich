@@ -11,6 +11,7 @@ import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/scroll_extensions.dart';
+import 'package:immich_mobile/fork/hdr_layer.dart'; // Immich Fork
 import 'package:immich_mobile/fork/video_double_tap.dart'; // Immich Fork
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_details.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_stack.provider.dart';
@@ -501,6 +502,16 @@ class _AssetPageState extends ConsumerState<AssetPage> {
                     remoteThumbnailSize: thumbnailSize,
                   ),
                 ),
+                // Immich Fork: HDR version on top of the photo
+                if (_viewController != null && displayAsset.isImage && !displayAsset.isAnimatedImage)
+                  Positioned.fill(
+                    child: ForkHdrLayer(
+                      provider: getFullImageProvider(displayAsset, size: context.sizeData, localFilePath: viewIntentFilePath),
+                      controller: _viewController!,
+                      viewportSize: Size(viewportWidth, viewportHeight),
+                      active: isCurrent && !isPlayingMotionVideo,
+                    ),
+                  ),
                 if (showingOcr && displayAsset.width != null && displayAsset.height != null)
                   Positioned.fill(
                     child: OcrOverlay(
