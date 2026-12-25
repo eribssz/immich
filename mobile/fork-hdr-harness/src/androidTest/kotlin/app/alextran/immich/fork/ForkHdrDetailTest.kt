@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.graphics.Picture
 import android.graphics.Rect
 import android.graphics.RectF
+import android.hardware.HardwareBuffer
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
@@ -30,6 +32,14 @@ import kotlin.math.min
 class ForkHdrDetailTest {
   private val dir = InstrumentationRegistry.getInstrumentation().targetContext.filesDir
   private fun say(text: String) = Log.i("FORKHDR", text)
+
+  /**
+   * HDR data with one color channel goes to the GPU as an R8 buffer. Android 14 drops the data without
+   * a word where the device has no such buffers, as on its emulator, and the app then shows the normal
+   * photo. Android 15 falls back to another kind of buffer (hasAlpha8Support in HardwareBitmapUploader.cpp).
+   */
+  private val keepsGrayHdrData = Build.VERSION.SDK_INT > 34 ||
+    HardwareBuffer.isSupported(1, 1, HardwareBuffer.R_8, 1, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE)
 
   /** Draws with the GPU pipeline, like the app's view, and reads the pixels back. */
   private fun render(width: Int, height: Int, draw: (Canvas) -> Unit): Bitmap {
@@ -82,13 +92,10 @@ class ForkHdrDetailTest {
 
     // The reduced photo, made the way ForkHdr.kt does.
     var full: Size? = null
-    // From memory, like a downloaded photo. The Android 14 emulator misses the HDR data of a big file.
+    // From memory, like a downloaded photo.
     val mapped = java.io.RandomAccessFile(file, "r").use {
       it.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, file.length())
     }
-    val small = ImageDecoder.OnHeaderDecodedListener { decoder, _, _ -> decoder.setTargetSampleSize(8) }
-    val fromFile = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file), small).hasGainmap()
-    say("$name: HDR data found when read as a file: $fromFile")
     took()
     val reduced = ImageDecoder.decodeBitmap(ImageDecoder.createSource(mapped)) { decoder, info, _ ->
       full = info.size
@@ -96,14 +103,14 @@ class ForkHdrDetailTest {
       decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
     }
     say("$name ${file.length() / 1_000_000} MB: reduced ${reduced.width}x${reduced.height} in ${took()}")
-    assertTrue("$name: Android sees the HDR data", reduced.hasGainmap())
+    assertEquals("$name: Android sees the HDR data", keepsGrayHdrData, reduced.hasGainmap())
 
     // The whole photo across a 1440 pixels wide screen.
     val half = halfSize(reduced)
     say("$name half size made in ${took()}")
     assertEquals(reduced.width / 2, half.width)
     assertEquals(Bitmap.Config.HARDWARE, half.config)
-    assertTrue("$name: the half size is HDR too", half.hasGainmap())
+    assertEquals("$name: the half size is HDR too", reduced.hasGainmap(), half.hasGainmap())
     val fit = png("$name-fit")
     fun unzoomed(photo: Bitmap) = difference(render(fit.width, fit.height) {
       it.drawBitmap(photo, null, Rect(0, 0, fit.width, fit.height), Paint(Paint.FILTER_BITMAP_FLAG))
@@ -167,34 +174,18 @@ class ForkHdrDetailTest {
     val decoded = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(file)))
     say("own photo: ${file.size} bytes, HDR ${decoded.hasGainmap()}")
     assertTrue(decoded.hasGainmap())
-    probe("own", file)
-  }
-
-  /** Which ways of decoding keep the HDR data. */
-  private fun probe(name: String, file: ByteArray) {
-    fun decode(setup: (ImageDecoder, Size) -> Unit) = runCatching {
-      ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(file))) { decoder, info, _ ->
-        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        setup(decoder, info.size)
-      }.hasGainmap()
-    }.getOrElse { it.toString() }
-    fun options(sample: Int) = BitmapFactory.Options().apply { inSampleSize = sample }
-    val region = android.graphics.BitmapRegionDecoder.newInstance(file, 0, file.size)
-    val all = Rect(0, 0, region.width, region.height)
-    say(
-      "probe $name: whole ${decode { _, _ -> }}, half ${decode { d, s -> d.setTargetSize(s.width / 2, s.height / 2) }}, " +
-        "0.4 ${decode { d, s -> d.setTargetSize(s.width * 2 / 5, s.height * 2 / 5) }}, " +
-        "sample 2 ${decode { d, _ -> d.setTargetSampleSize(2) }}, " +
-        "factory whole ${BitmapFactory.decodeByteArray(file, 0, file.size, options(1)).hasGainmap()}, " +
-        "factory sample 2 ${BitmapFactory.decodeByteArray(file, 0, file.size, options(2)).hasGainmap()}, " +
-        "region sample 2 ${region.decodeRegion(all, options(2)).hasGainmap()}"
-    )
-    region.recycle()
   }
 
   @Test
-  fun smallPhotos() {
-    for (name in arrayOf("small-gray", "small-color")) probe(name, File(dir, "photos/$name.jpg").readBytes())
+  fun grayAndColorHdrData() {
+    fun kept(name: String, where: Int) =
+      ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(dir, "photos/$name.jpg"))) { decoder, _, _ ->
+        decoder.allocator = where
+      }.hasGainmap()
+    say("gray HDR data on the GPU expected: $keepsGrayHdrData, kept: ${kept("small-gray", ImageDecoder.ALLOCATOR_HARDWARE)}")
+    assertTrue(kept("small-gray", ImageDecoder.ALLOCATOR_SOFTWARE))
+    assertTrue(kept("small-color", ImageDecoder.ALLOCATOR_HARDWARE))
+    assertEquals(keepsGrayHdrData, kept("small-gray", ImageDecoder.ALLOCATOR_HARDWARE))
   }
 
   @Test
