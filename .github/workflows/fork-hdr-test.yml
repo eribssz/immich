@@ -127,10 +127,12 @@ jobs:
     if: github.repository == 'eribssz/immich'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # New here, so it doesn't hold up a test version yet.
+    continue-on-error: ${{ matrix.api == '37.2' }}
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 35, 36]
+        api: ['34', '35', '36', '37.2']
     steps:
       - uses: actions/checkout@v4
         with:
