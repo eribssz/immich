@@ -56,11 +56,20 @@ class ForkHdrDetailTest {
     return sum / (3.0 * a.width * a.height)
   }
 
-  /** Android versions round the HDR data of an odd sized photo up or down, so allow for one pixel. */
-  private fun sameSize(a: Bitmap, b: Bitmap): Double {
-    assertTrue("${a.width}x${a.height} for ${b.width}x${b.height}", abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1)
-    val (width, height) = min(a.width, b.width) to min(a.height, b.height)
-    return difference(Bitmap.createBitmap(a, 0, 0, width, height), Bitmap.createBitmap(b, 0, 0, width, height))
+  /**
+   * Android rounds the part it takes from the HDR data up or down when the photo's size isn't a
+   * multiple of the HDR data's, and differently per version. So [slack] is how many pixels it may be off.
+   */
+  private fun gainDifference(a: Bitmap, b: Bitmap, slack: Int): Double {
+    assertTrue("${a.width}x${a.height} for ${b.width}x${b.height}", abs(a.width - b.width) <= slack && abs(a.height - b.height) <= slack)
+    val (width, height) = min(a.width, b.width) - slack to min(a.height, b.height) - slack
+    val places = (-slack..slack).flatMap { x -> (-slack..slack).map { y -> x to y } }
+    return places.minOf { (x, y) ->
+      difference(
+        Bitmap.createBitmap(a, max(x, 0), max(y, 0), width, height),
+        Bitmap.createBitmap(b, max(-x, 0), max(-y, 0), width, height)
+      )
+    }
   }
 
   private fun png(name: String) = BitmapFactory.decodeFile(File(dir, "photos/$name.png").path)
@@ -133,8 +142,11 @@ class ForkHdrDetailTest {
 
         val gain = detail.bitmap.gainmap ?: error("$name $i lost its HDR data")
         assertTrue("$name $i: brightness range", gain.ratioMax[0] > 4)
-        val gainDifference =
-          sameSize(gain.gainmapContents.copy(Bitmap.Config.ARGB_8888, false), png("$name-$i-gain"))
+        val gainDifference = gainDifference(
+          gain.gainmapContents.copy(Bitmap.Config.ARGB_8888, false),
+          png("$name-$i-gain"),
+          if (source.width % 4 == 0 && source.height % 4 == 0) 0 else 1
+        )
         say("$name $region /$sample decoded in $time, difference $sharp (reduced photo: $soft), HDR data $gainDifference")
         assertTrue("$name $i: shows the right pixels ($sharp)", sharp < 3)
         assertTrue("$name $i: sharper than the reduced photo ($sharp, $soft)", sample > 1 || sharp * 3 < soft)
@@ -155,6 +167,34 @@ class ForkHdrDetailTest {
     val decoded = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(file)))
     say("own photo: ${file.size} bytes, HDR ${decoded.hasGainmap()}")
     assertTrue(decoded.hasGainmap())
+    probe("own", file)
+  }
+
+  /** Which ways of decoding keep the HDR data. */
+  private fun probe(name: String, file: ByteArray) {
+    fun decode(setup: (ImageDecoder, Size) -> Unit) = runCatching {
+      ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(file))) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        setup(decoder, info.size)
+      }.hasGainmap()
+    }.getOrElse { it.toString() }
+    fun options(sample: Int) = BitmapFactory.Options().apply { inSampleSize = sample }
+    val region = android.graphics.BitmapRegionDecoder.newInstance(file, 0, file.size)
+    val all = Rect(0, 0, region.width, region.height)
+    say(
+      "probe $name: whole ${decode { _, _ -> }}, half ${decode { d, s -> d.setTargetSize(s.width / 2, s.height / 2) }}, " +
+        "0.4 ${decode { d, s -> d.setTargetSize(s.width * 2 / 5, s.height * 2 / 5) }}, " +
+        "sample 2 ${decode { d, _ -> d.setTargetSampleSize(2) }}, " +
+        "factory whole ${BitmapFactory.decodeByteArray(file, 0, file.size, options(1)).hasGainmap()}, " +
+        "factory sample 2 ${BitmapFactory.decodeByteArray(file, 0, file.size, options(2)).hasGainmap()}, " +
+        "region sample 2 ${region.decodeRegion(all, options(2)).hasGainmap()}"
+    )
+    region.recycle()
+  }
+
+  @Test
+  fun smallPhotos() {
+    for (name in arrayOf("small-gray", "small-color")) probe(name, File(dir, "photos/$name.jpg").readBytes())
   }
 
   @Test

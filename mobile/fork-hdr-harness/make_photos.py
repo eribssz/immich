@@ -51,6 +51,10 @@ def gain_map(w, h):
     y, x = np.mgrid[0:h, 0:w]
     return Image.fromarray((((x // 37 + y // 53) % 5) * 45 + (x * 40 // w)).astype(np.uint8))
 
+for name in ("small-gray", "small-color"):
+    gain = gain_map(256, 192)
+    (out / f"{name}.jpg").write_bytes(ultra_hdr(content(1024, 768), gain if name == "small-gray" else gain.convert("RGB"), 1))
+
 photos = []
 # name, stored size, orientation
 for name, w, h, orientation in [("mp50-1", 8160, 6120, 1), ("mp50-6", 8160, 6120, 6), ("mp50-3", 8160, 6120, 3),
@@ -65,6 +69,8 @@ for name, w, h, orientation in [("mp50-1", 8160, 6120, 1), ("mp50-6", 8160, 6120
     for i, (sample, fx, fy) in enumerate([(1, 0, 0), (1, .45, .55), (1, 1, 1), (2, .3, 1)]):
         g = 64 * sample; rw, rh = 1280 * sample, 960 * sample
         left = int((W - rw) * fx) // g * g; top = int((H - rh) * fy) // g * g
+        # Sampling takes the stored pixels in pairs. Start on one, or the comparison is between other pairs.
+        if sample > 1 and orientation == 6: left += W % sample
         right = W if fx == 1 else left + rw; bottom = H if fy == 1 else top + rh
         crop = upright.crop((left, top, right, bottom))
         if sample > 1: crop = crop.crop((0, 0, crop.width // sample * sample, crop.height // sample * sample)).resize((crop.width // sample, crop.height // sample), Image.BOX)

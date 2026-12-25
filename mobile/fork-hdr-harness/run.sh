@@ -10,5 +10,5 @@ adb push /tmp/photos.tar /data/local/tmp/photos.tar
 adb shell "cat /data/local/tmp/photos.tar | run-as $app tar xf - -C files"
 adb logcat -c
 adb shell am instrument -w $app.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
-adb logcat -d -s FORKHDR AndroidRuntime
+adb logcat -d -s FORKHDR AndroidRuntime ImageDecoder BitmapFactory skia Bitmap
 grep -q '^OK (' result.txt

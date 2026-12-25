@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fork-hdr-test
+  group: fork-hdr-test-${{ github.sha }}
   cancel-in-progress: true
 
 env:
